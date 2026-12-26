@@ -1,0 +1,22 @@
+# What do blocks of different containers have in common? One loop goes around all blocks of the class.
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+direction: right
+classes.health.annotation: "holds health data" {shape: lasso}
+
+clinic: Clinic {
+  desk: "Front desk"
+  file: "Patient file" {class: health}
+  desk -> file: fills
+}
+lab: Laboratory {
+  order: "Test order" {class: health}
+  machine: Analyzer
+  order -> machine: starts
+}
+clinic.file -> lab.order: "asks for a test"

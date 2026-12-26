@@ -1,0 +1,19 @@
+# What repeats, and what drives the next round?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+layout: cycle {start: top}
+
+cue: Cue {style.stroke-width: 4}
+craving: Craving
+response: Response
+reward: Reward
+
+cue -> craving: "is noticed"
+craving -> response: "motivates"
+response -> reward: "earns"
+reward -> cue: "reinforces" {style.stroke-width: 4}

@@ -1,0 +1,29 @@
+# What happens, in what order, and where does it branch?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+layout.map: |
+  request   _
+  balance   unpaid
+  approve   _
+  calendar  _
+|
+layout: grid {gap: 56}
+*.width: fit
+*.height: fit
+
+request: "Leave request" {shape: document}
+balance: "Enough\ndays left?" {shape: diamond}
+unpaid: "Offer\nunpaid leave"
+approve: "Manager\napproves" {style.stroke-width: 4}
+calendar: "Team calendar" {shape: cylinder}
+
+request -> balance: "on submit" {style.stroke-width: 4}
+balance -> approve: yes {style.stroke-width: 4}
+balance -> unpaid: no {style.stroke-dash: 4}
+unpaid -> approve: "employee accepts" {style.stroke-dash: 4}
+approve -> calendar: "blocks the days" {style.stroke-width: 4}

@@ -1,0 +1,22 @@
+# What does everything else depend on?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+layout: cycle {center: calendar}
+
+calendar: "Shared\ncalendar" {style.stroke-width: 4}
+rooms: Rooms
+holidays: Holidays
+payroll: Payroll
+shifts: Shifts
+travel: Travel
+
+holidays -> calendar: "days off"
+shifts -> calendar: "working hours"
+travel -> calendar: "days away"
+calendar -> payroll: "paid days"
+calendar -> rooms: "free slots"

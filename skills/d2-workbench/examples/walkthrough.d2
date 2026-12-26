@@ -1,0 +1,38 @@
+# How does it work, one moment after another? Each step changes the look or a label and moves nothing.
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+direction: right
+
+readers: "1000 readers" {style.multiple: true}
+cache: Cache {style.stroke-width: 2}
+db: Database {shape: cylinder; style.opacity: 1}
+readers -> cache: "ask for a page"
+cache -> db: "looks it up"
+
+steps: {
+  empty: {
+    annotation: |md
+      1. The page has just expired in [the cache](cache).
+    |
+    cache.annotation: "empty now" {shape: circle}
+  }
+  one: {
+    annotation: |md
+      2. One request goes on to [the database](db). The other 999 wait.
+    |
+    (cache -> db)[0]: "one lookup" {style.stroke-width: 4}
+  }
+  served: {
+    annotation: |md
+      3. [The cache](cache) holds the page again and answers all [readers](readers).
+    |
+    (cache -> db)[0].style.stroke-width: 2
+    cache.style.stroke-width: 4
+    db.style.opacity: 0.4
+  }
+}

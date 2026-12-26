@@ -1,0 +1,22 @@
+# What happened when, and what was decided at each point?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+layout: grid {gap: 24}
+layout.map: |
+  y2022  y2023  y2024  y2025
+  start  split  pause  merge
+|
+
+y2022: 2022 {shape: step; style.stroke-width: 4}
+y2023: 2023 {shape: step; style.stroke-width: 4}
+y2024: 2024 {shape: step; style.stroke-width: 4}
+y2025: 2025 {shape: step; style.stroke-width: 4}
+start: "One service,\none team"
+split: "Split into\n14 services"
+pause: "Incidents double,\nsplit is paused"
+merge: "Merged back\ninto 4"

@@ -1,0 +1,19 @@
+# What is claimed, what supports it, and what speaks against it?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+direction: up
+layout: hierarchical
+
+claim: "Four-day weeks\nkeep output level" {style.stroke-width: 4}
+pilot: "Pilot: 61 firms,\nrevenue steady" {shape: document}
+focus: "Fewer meetings\nfree focus time"
+bias: "Firms chose\nto take part"
+
+pilot -> claim: supports {style.stroke-width: 4}
+focus -> claim: explains
+bias -> pilot: weakens {style.stroke-dash: 4}

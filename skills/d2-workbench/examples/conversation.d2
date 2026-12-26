@@ -1,0 +1,23 @@
+# Who says what to whom, in time order? Line order is message order.
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+layout: sequence
+
+app: "Mobile app"
+auth: "Sign-in service" {style.stroke-width: 4}
+mail: "Mail provider" {style.stroke-dash: 4}
+
+app -> auth: "email address"
+auth -> mail: "one-time link"
+auth -> app: "check your inbox" {style.stroke-dash: 4}
+app -> auth: "opened link"
+expired: "if the link is older than 10 minutes" {
+  shape: edge-group
+  auth -> app: "ask for a new link" {style.stroke-dash: 4}
+}
+auth -> app: "signed in" {style.stroke-width: 4}

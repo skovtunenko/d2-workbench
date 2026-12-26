@@ -1,0 +1,35 @@
+# What goes into a cycle, and what comes out of it?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+layout: grid {gap: 72}
+layout.map: |
+  _     power  _
+  food  fridge kitchen
+|
+*.width: fit
+*.height: fit
+
+power: Electricity {style.stroke-dash: 4}
+food: "Warm food" {style.stroke-dash: 4}
+kitchen: "Kitchen air"
+fridge: Fridge {
+  layout: cycle {start: left}
+  label.near: bottom-center
+  inside: "Cold coil" {style.stroke-width: 4}
+  compressor: Compressor
+  outside: "Hot coil" {style.stroke-width: 4}
+  valve: Valve
+  inside -> compressor: "cool vapor"
+  compressor -> outside: "hot vapor"
+  outside -> valve: "warm liquid"
+  valve -> inside: "cold liquid"
+}
+
+food -> fridge.inside: "gives heat" {style.stroke-width: 4}
+power -> fridge.compressor: drives
+fridge.outside -> kitchen: warms {style.stroke-width: 4}

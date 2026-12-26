@@ -1,0 +1,16 @@
+# How large is each part of the whole?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+lesson: "A lesson of 60 minutes" {
+  width: 720
+  layout: grid {widths: 10 20 25 5; gap: 0; padding: 16}
+  recall: "10\nrecall"
+  explain: "20\nexplain"
+  practice: "25\npractice" {style.stroke-width: 4}
+  exit: "5\nquiz"
+}
