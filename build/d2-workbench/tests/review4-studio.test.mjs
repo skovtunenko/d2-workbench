@@ -13,7 +13,7 @@ const {settingsBlock} = await import(skillUrl("assets/page-lib.js"));
 const {parseConcept} = await import(skillUrl("scripts/lib/concept.mjs"));
 const {dataFor, pageOf} = await import(skillUrl("scripts/lib/page.mjs"));
 
-const SET = settingsBlock({"layout-engine": "dagre", theme: 0, sketch: false}), block = (text) => `\`\`\`d2\n${SET}${text}\n\`\`\`\n`;
+const SET = settingsBlock({"layout-engine": "tala", theme: 0, sketch: false}), block = (text) => `\`\`\`d2\n${SET}${text}\n\`\`\`\n`;
 const pageFrom = (markdown) => pageOf(dataFor(parseConcept(markdown, "c"), {name: "c", comments: []}));
 const TWO = `# T\n\n## One\n\n${block("a: Alpha\nb: Beta\na -> b\nlayers: {inner: {c: Gamma}}")}\n## Two\n\n${block("d: Delta")}`, ARROW = "(a -> b)[0]";
 const HELPERS = `globalThis.H = {errors: [], $: (text) => document.querySelector(text), all: (text) => [...document.querySelectorAll(text)], wait: (ms) => new Promise((done) => setTimeout(done, ms)), one: () => d2Studio.doc.diagrams[d2Studio.ui.n],
@@ -26,10 +26,10 @@ test("the findings of the fourth review", {timeout: 240_000, skip}, async (t) =>
   writeFileSync(file, pageFrom(TWO));
   const page = await open(url, dir, "globalThis.d2Studio", "1480,940"), {run, keys, still} = page;
   await page.send("Page.enable");
-  await page.send("Page.addScriptToEvaluateOnNewDocument", {source: 'addEventListener("beforeunload", (event) => event.stopImmediatePropagation())'}); // a draft at the end of a case does not hold the next one
+  const noQuestionAboutDraft = 'addEventListener("beforeunload", (event) => event.stopImmediatePropagation())';
+  await page.send("Page.addScriptToEvaluateOnNewDocument", {source: noQuestionAboutDraft});
   const show = async () => { await page.go(url); await run(HELPERS); await run("H.until(() => d2Studio.doc.diagrams.every((it) => it.svg)).then(() => H.wait(350))"); };
   const probe = (name, check, markdown = TWO) => t.test(name, async () => { writeFileSync(file, pageFrom(markdown)); await show(); await run("localStorage.clear()"); await show(); await run('H.$("#mode-studio").click(), H.wait(300)'); await check(); assert.deepEqual(await run("H.errors"), []); });
-  /** A press of the mouse as a hand makes it: the button is down for 150 ms. */
   const press = async ([x, y]) => { for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) { await page.send("Input.dispatchMouseEvent", {type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1}); if (type === "mousePressed") await run("H.wait(150)"); } await run("H.wait(400)"); };
   const on = async (text) => { await still(); await press(await run(`H.middle(${JSON.stringify(text)})`)); };
   /** The same press, with a record of what the page saw of it: on Linux a press was lost in the fade to the studio (2026-12-26), and this told why. */
@@ -50,8 +50,7 @@ test("the findings of the fourth review", {timeout: 240_000, skip}, async (t) =>
     await on(text);
     return run("H.traced()");
   };
-  /** A point of the sheet with nothing on it. */
-  const sheet = async () => { await still(); await press(await run(`(() => { const box = H.$("#stage").getBoundingClientRect(); for (let y = box.bottom - 120; y > box.top + 60; y -= 20) for (let x = box.left + 20; x < box.right - 20; x += 20) { const at = document.elementFromPoint(x, y); if (H.$("#stage").contains(at) && !at.closest(".ui, [data-block], button")) return [x, y]; } })()`)); };
+  const pressEmptySheet = async () => { await still(); await press(await run(`(() => { const box = H.$("#stage").getBoundingClientRect(); for (let y = box.bottom - 120; y > box.top + 60; y -= 20) for (let x = box.left + 20; x < box.right - 20; x += 20) { const at = document.elementFromPoint(x, y); if (H.$("#stage").contains(at) && !at.closest(".ui, [data-block], button")) return [x, y]; } })()`)); };
   try {
     for (const [kind, text] of [["layers", "layers: { inner: { a: Alpha; b: Beta; a -> b } }"], ["steps", "steps: { first: { a: Alpha } }"], ["scenarios", "scenarios: { night: { a: Alpha } }"]]) await probe(`4: Read shows a diagram that has only ${kind}`, async () => {
       assert.deepEqual(await run('[H.$("#empty strong").textContent, H.all("#film .thumb img")[0].hidden]'), ["This board is empty", false]);
@@ -72,7 +71,7 @@ test("the findings of the fourth review", {timeout: 240_000, skip}, async (t) =>
     const label = async (typed) => { await run(`d2Studio.select(${JSON.stringify(ARROW)}), H.$("#quick .label").click()`); await keys(typed); };
     await probe("5: a press on the sheet applies the label of an arrow", async () => {
       await label("typed-label");
-      await sheet();
+      await pressEmptySheet();
       assert.deepEqual(await run('[H.last(), H.$("#inline").hidden, H.focused()]'), [`${ARROW}.label: "typed-label"`, true, "stage"]);
     });
     await probe("5: Escape drops the label, and a press that changed nothing writes nothing", async () => {
@@ -81,7 +80,7 @@ test("the findings of the fourth review", {timeout: 240_000, skip}, async (t) =>
       await run("H.wait(300)");
       assert.deepEqual(await run('[H.one().source, H.$("#inline").hidden, H.focused()]'), [before, true, "stage"]);
       await label("");
-      await sheet();
+      await pressEmptySheet();
       assert.deepEqual(await run('[H.one().source, H.$("#inline").hidden]'), [before, true]);
     });
     await probe("5: the press also does its own work: another diagram, another board", async () => {
@@ -98,7 +97,7 @@ test("the findings of the fourth review", {timeout: 240_000, skip}, async (t) =>
       await rename("Dropped<Esc>");
       assert.deepEqual(await run("H.keys()"), ["One", "Two"]);
       await rename("Renamed");
-      await sheet();
+      await pressEmptySheet();
       assert.deepEqual(await run("[H.keys(), d2Studio.doc.prose[0].trim().split('\\n').at(-1)]"), [["Renamed", "Two"], "## Renamed"]);
       await rename("Again");
       await on("#film .cell:nth-child(2) .tile");
@@ -109,7 +108,7 @@ test("the findings of the fourth review", {timeout: 240_000, skip}, async (t) =>
       const before = await run("H.one().source");
       await on("#add-block");
       await keys("Draft");
-      await sheet();
+      await pressEmptySheet();
       assert.deepEqual(await run("[...H.maker(), H.asks(), H.focused()]"), [false, "Draft", "Discard your changes?", "primary"]);
       await keys("<Esc>");
       assert.deepEqual(await run("[...H.maker(), H.asks(), H.focused()]"), [false, "Draft", null, "maker-name"], "Esc in the question goes on with the name");
@@ -119,7 +118,7 @@ test("the findings of the fourth review", {timeout: 240_000, skip}, async (t) =>
       assert.deepEqual(await run('[H.$("#maker").hidden, H.focused(), H.one().source]'), [true, "stage", before]);
       await on("#add-block");
       assert.deepEqual(await run("[...H.maker(), H.asks(), H.focused()]"), [false, "", null, "maker-name"], "the next card starts without the question");
-      await sheet();
+      await pressEmptySheet();
       assert.equal(await run('H.$("#maker").hidden'), true, "an empty card closes at once");
     });
     await probe("6: the name outlives the keys of the sheet and the search, and is added after the question", async () => {

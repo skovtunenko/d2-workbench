@@ -18,7 +18,6 @@ after(() => rmSync(HOME, {recursive: true, force: true, maxRetries: 5, retryDela
 const square = (color) => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" fill="${color}"/></svg>`;
 const ODD = `aws/Management & Governance/What's "New".svg`, SET = {[ODD]: square("#00AA00"), "dev/postgresql.svg": square("#FF00AA"), "dev/redis.svg": square("#0000FF")};
 const copyOf = (path) => `data:image/svg+xml;base64,${Buffer.from(SET[path]).toString("base64")}`, at = (path) => `https://icons.d2lang.com/${encodeURIComponent(path)}`;
-/** A copy of the skill with this set of icons, or with none. */
 function skillWith(name, set) {
   const folder = join(HOME, name);
   cpSync(SKILL, folder, {recursive: true, filter: (path) => !path.endsWith("_icons")});
@@ -27,11 +26,10 @@ function skillWith(name, set) {
 }
 const WITH = skillWith("with", SET), WITHOUT = skillWith("without", null), use = (folder, file) => import(pathToFileURL(join(folder, file)).href);
 const [{settingsBlock, withIcons}, {withD2}, {dataOf, pageOf}, {startServer}] = await Promise.all(["assets/page-lib.js", "scripts/lib/engine.mjs", "scripts/lib/page.mjs", "scripts/lib/serve.mjs"].map((file) => use(WITH, file)));
-const HEAD = settingsBlock(), FIRST = HEAD.split("\n").length; // the line of the first statement after the settings
+const HEAD = settingsBlock(), FIRST_LINE_AFTER_SETTINGS = HEAD.split("\n").length;
 const run = (skill, ...args) => { const {status, stdout, stderr} = spawnSync(process.execPath, [join(skill, "scripts/workbench.mjs"), ...args], {encoding: "utf8", timeout: 90_000}); return {status, out: stdout + stderr}; };
 const done = (...args) => { const {status, out} = run(...args); assert.equal(status, 0, out); return out; };
 let count = 0;
-/** A new file in a folder of its own. */
 const write = (name, text) => { const folder = join(HOME, `f${++count}`); mkdirSync(folder); writeFileSync(join(folder, name), text); return join(folder, name); };
 const mdOf = (...sources) => `# Title\n${sources.map((source, n) => `\n## D${n + 1}\n\n\`\`\`d2\n${HEAD}${source}\n\`\`\`\n`).join("")}`;
 const errorsOf = async (skill, texts) => {
@@ -39,7 +37,7 @@ const errorsOf = async (skill, texts) => {
   return withD2(async (d2) => { const all = []; for (const text of texts) all.push((await checkDiagrams(d2, {diagrams: [{key: "", line: 1, source: `${HEAD}${text}\n`}]}, {file: "x"})).errors); return all; });
 };
 const WEB = "an icon has a web or file address: leave the icon out", NONE = "this copy of the skill has no icons of D2: leave the icon out", lacks = (path) => `D2 has no icon "${path}": find one with run.sh workbench.mjs icons <word>, or leave the icon out`;
-const line = (n, message) => `x:${FIRST + n}: ${message}`;
+const line = (n, message) => `x:${FIRST_LINE_AFTER_SETTINGS + n}: ${message}`;
 const HOSTS = ["https://icons.d2lang.com", "https://icons.terrastruct.com"];
 
 test("the check takes an icon of the set from both hosts and in both spellings, and refuses one that the set does not have", async () => {
@@ -58,7 +56,6 @@ test("every other address stays an error, and a data address and the mark of a p
   const others = ["https://example.com/dev%2Fpostgresql.svg", "https://icons.d2lang.com.example.com/dev/redis.svg", "https://example.com/?https://icons.d2lang.com/dev/redis.svg", "./dev/postgresql.svg"].map((it) => `a: {icon: ${it}}`);
   const fine = ["a: {\n  p: P {shape: port {icon: tab}}\n}", 'a: {icon: "data:image/png;base64,iVBORw0KGgo="}'];
   for (const skill of [WITH, WITHOUT]) assert.deepEqual(await errorsOf(skill, [...others, ...fine]), [...others.map(() => [line(0, WEB)]), [], []]);
-  // each line gets the words for its own address
   assert.deepEqual(await errorsOf(WITH, [`a: {icon: ${at("dev/redis.svg")}}\nb: {icon: https://example.com/b.svg}\nc: {icon: ${at("dev/nope.svg")}}`]), [[line(1, WEB), line(2, lacks("dev/nope.svg"))]]);
 });
 const legend = (a, b) => `vars: {\n  d2-legend: "L" {\n    a: A {icon: ${at(a)}}\n    b: B\n    a -> b: {icon: ${at(b)}}\n  }\n}\nx: X`;
@@ -101,31 +98,28 @@ test("a page holds only the icons that its diagrams use, and gives them to an ex
 });
 
 const READY = "globalThis.d2Studio && document.querySelector('#pic [data-block]')";
-// the natural width of each icon in a picture: 0 for one that did not load
-const WIDTHS = `(selector) => Promise.all([...document.querySelectorAll(selector)].map((it) => { const image = new Image(); image.src = it.getAttribute("href"); return image.decode().then(() => image.naturalWidth, () => 0); }))`;
-/** The colors of a picture on the page that belong to an icon: whether one of its pixels has this color. */
-const HAS = `async (src, color) => { const image = new Image(); image.src = src; await image.decode(); const canvas = Object.assign(document.createElement("canvas"), {width: image.naturalWidth || 400, height: image.naturalHeight || 400}), pen = canvas.getContext("2d"); pen.drawImage(image, 0, 0, canvas.width, canvas.height); const {data} = pen.getImageData(0, 0, canvas.width, canvas.height); for (let i = 0; i < data.length; i += 4) if (color.every((part, n) => Math.abs(data[i + n] - part) < 3)) return true; return false; }`;
+const NATURAL_WIDTHS = `(selector) => Promise.all([...document.querySelectorAll(selector)].map((it) => { const image = new Image(); image.src = it.getAttribute("href"); return image.decode().then(() => image.naturalWidth, () => 0); }))`;
+const HAS_PIXEL_OF_COLOR = `async (src, color) => { const image = new Image(); image.src = src; await image.decode(); const canvas = Object.assign(document.createElement("canvas"), {width: image.naturalWidth || 400, height: image.naturalHeight || 400}), pen = canvas.getContext("2d"); pen.drawImage(image, 0, 0, canvas.width, canvas.height); const {data} = pen.getImageData(0, 0, canvas.width, canvas.height); for (let i = 0; i < data.length; i += 4) if (color.every((part, n) => Math.abs(data[i + n] - part) < 3)) return true; return false; }`;
 const PINK = "[255, 0, 170]", BLUE = "[0, 0, 255]";
 const wait = async (what, ready) => { for (let i = 0; i < 200; i++) { if (await ready()) return; await new Promise((next) => setTimeout(next, 50)); } assert.fail(`did not come: ${what}`); };
 
-test("the page draws its icons in Studio, in Read, in what a reader downloads, and in look", {timeout: 120_000, skip}, async () => {
+test("the page draws its icons in Studio, in Read, in what a reader downloads, and in look, and warns at the line of a new address without a server", {timeout: 120_000, skip}, async () => {
   const file = write("c.md", mdOf(`a: A {icon: ${at("dev/postgresql.svg")}}`)), folder = dirname(file), page = join(folder, "c.html");
   done(WITH, "build", file);
   done(WITH, "look", page);
   const view = await open(pathToFileURL(page).href, folder, READY, "1440,900");
   try {
     const png = `data:image/png;base64,${readFileSync(join(folder, "c-png/1.png")).toString("base64")}`;
-    assert.equal(await view.run(`(${HAS})(${JSON.stringify(png)}, ${PINK})`), true, "the picture of look");
+    assert.equal(await view.run(`(${HAS_PIXEL_OF_COLOR})(${JSON.stringify(png)}, ${PINK})`), true, "the picture of look");
     await wait("the picture in Read", () => view.run("Boolean(document.querySelector('#read .frame img'))"));
-    assert.equal(await view.run(`(${HAS})(document.querySelector("#read .frame img").src, ${PINK})`), true, "Read");
+    assert.equal(await view.run(`(${HAS_PIXEL_OF_COLOR})(document.querySelector("#read .frame img").src, ${PINK})`), true, "Read");
     await view.run("document.querySelector('#mode-studio').click()");
-    assert.deepEqual(await view.run(`(${WIDTHS})("#pic image")`), [24], "Studio");
+    assert.deepEqual(await view.run(`(${NATURAL_WIDTHS})("#pic image")`), [24], "Studio");
     assert.equal(await view.run("d2Studio.pageNow().then((html) => /<main[\\s\\S]*icons\\.d2lang[\\s\\S]*<footer class=\"made\"/.test(html))"), false, "the page to read: only its last line names the source");
     assert.equal(await view.run(`d2Studio.studioNow().then((html) => JSON.parse(new DOMParser().parseFromString(html, "text/html").querySelector("#data").textContent).icons[${JSON.stringify(at("dev/postgresql.svg"))}])`), copyOf("dev/postgresql.svg"), "the studio in a file of its own");
-    // a new address on a page without a server: a warning at its line, and the page keeps the icons that it has
     await view.run(`d2Studio.act(${JSON.stringify(`b: {icon: ${at("dev/redis.svg")}}`)})`);
-    assert.deepEqual(await view.run("d2Studio.doc.diagrams[0].problems.map(({from, message}) => [from[0], message])"), [[FIRST, 'this page has no copy of the icon "dev/redis.svg": the next build adds it when the skill has that icon']]);
-    assert.deepEqual(await view.run(`(${WIDTHS})("#pic image")`), [24, 0]);
+    assert.deepEqual(await view.run("d2Studio.doc.diagrams[0].problems.map(({from, message}) => [from[0], message])"), [[FIRST_LINE_AFTER_SETTINGS, 'this page has no copy of the icon "dev/redis.svg": the next build adds it when the skill has that icon']]);
+    assert.deepEqual(await view.run(`(${NATURAL_WIDTHS})("#pic image")`), [24, 0]);
   } finally { await view.close(); }
 });
 
@@ -138,19 +132,18 @@ test("png, pdf, and gif show the icon", {timeout: 120_000, skip}, async (t) => {
   if (!gif) t.diagnostic("no ffmpeg: the gif is not checked");
   assert.notEqual(made(icon, "pdf").length, made(bare, "pdf").length);
   const view = await open("about:blank", folder, "true");
-  try { for (const [type, bytes] of [["png", png], ["gif", gif]]) if (bytes) assert.equal(await view.run(`(${HAS})("data:image/${type};base64,${bytes.toString("base64")}", ${PINK})`), true, type); } finally { await view.close(); }
+  try { for (const [type, bytes] of [["png", png], ["gif", gif]]) if (bytes) assert.equal(await view.run(`(${HAS_PIXEL_OF_COLOR})("data:image/${type};base64,${bytes.toString("base64")}", ${PINK})`), true, type); } finally { await view.close(); }
 });
 
-test("a save through the local server brings a new icon to the page", {timeout: 120_000, skip}, async () => {
+test("a save through the local server brings a new icon to the page, and the text with an address outside the set is saved with its warning", {timeout: 120_000, skip}, async () => {
   const file = write("c.md", mdOf("a", `z: {icon: ${at("dev/postgresql.svg")}}`)), {url, close} = await startServer(file), view = await open(url, dirname(file), READY, "1440,900");
   try {
     assert.deepEqual(Object.keys(await view.run("d2Studio.doc.icons")), [at("dev/postgresql.svg")]);
     await view.run(`d2Studio.doc.diagrams[0].editor.replace(${JSON.stringify(`${HEAD}a: {icon: https://icons.terrastruct.com/dev/redis.svg}\n`)})`);
-    await wait("the icon", () => view.run(`(${WIDTHS})("#pic image").then((all) => all.length === 1 && all[0] === 24)`));
+    await wait("the icon", () => view.run(`(${NATURAL_WIDTHS})("#pic image").then((all) => all.length === 1 && all[0] === 24)`));
     await wait("a text without a warning", () => view.run("d2Studio.doc.diagrams[0].problems.length === 0"));
     assert.ok(readFileSync(file, "utf8").includes("a: {icon: https://icons.terrastruct.com/dev/redis.svg}"));
-    await wait("the picture in Read", () => view.run(`(${HAS})(d2Studio.doc.diagrams[0].img.src, ${BLUE})`));
-    // an address that the set does not have keeps its warning, and the text is saved
+    await wait("the picture in Read", () => view.run(`(${HAS_PIXEL_OF_COLOR})(d2Studio.doc.diagrams[0].img.src, ${BLUE})`));
     await view.run(`d2Studio.act(${JSON.stringify(`b: {icon: ${at("dev/nope.svg")}}`)})`);
     await wait("the text in the file", () => readFileSync(file, "utf8").includes("nope"));
     assert.match(await view.run("d2Studio.doc.diagrams[0].problems.map((it) => it.message).join()"), /no copy of the icon "dev\/nope\.svg"/);
@@ -159,8 +152,7 @@ test("a save through the local server brings a new icon to the page", {timeout: 
   } finally { await view.close(); await close(); }
 });
 
-/** A page as an earlier version wrote it: its data has no icons. */
-function oldPage() {
+function pageWithoutIconsInItsData() {
   const file = write("c.md", mdOf("a: A")), page = join(dirname(file), "c.html");
   done(WITH, "build", file);
   const {icons, ...data} = dataOf(readFileSync(page, "utf8"));
@@ -169,14 +161,14 @@ function oldPage() {
   return page;
 }
 test("a page without icons in its data exports and unpacks", () => {
-  const page = oldPage(), folder = dirname(page);
+  const page = pageWithoutIconsInItsData(), folder = dirname(page);
   assert.equal("icons" in dataOf(readFileSync(page, "utf8")), false);
   done(WITH, "export", page, "--format", "svg");
   done(WITH, "unpack", page, "-o", join(folder, "back.md"));
   assert.deepEqual([existsSync(join(folder, "c-svg/1.svg")), readFileSync(join(folder, "back.md"), "utf8")], [true, readFileSync(join(folder, "c.md"), "utf8")]);
 });
 test("a page without icons in its data opens", {timeout: 60_000, skip}, async () => {
-  const page = oldPage(), view = await open(pathToFileURL(page).href, dirname(page), READY);
+  const page = pageWithoutIconsInItsData(), view = await open(pathToFileURL(page).href, dirname(page), READY);
   try { assert.equal(await view.run("document.querySelector('#pic').textContent.includes('A')"), true); } finally { await view.close(); }
 });
 
@@ -200,19 +192,18 @@ test("the icon set of this copy matches its PIN.json", () => {
     {icons: icons.length, bytes: icons.reduce((sum, [, svg]) => sum + Buffer.byteLength(svg), 0), bundleBytes: Buffer.byteLength(text), bundleSha256: sha(text), sets});
   assert.deepEqual(Object.keys(pin.leftOut).filter((path) => icons.some(([held]) => held === path)), [], "an icon left out is not in the set");
 });
-/** Whether an icon has code, or a reference that is neither a part of the icon nor a PNG or JPEG inside it. */
-const breaks = (svg) => /<(?:[\w-]+:)?(?:script|foreignObject)|[\s"']on\w+\s*=|@import/i.test(svg)
+const hasCodeOrOutsideReference = (svg) => /<(?:[\w-]+:)?(?:script|foreignObject)|[\s"']on\w+\s*=|@import/i.test(svg)
   || [...svg.matchAll(/\bhref\s*=\s*(["']?)([^"'>]*)|url\(\s*(?:["']|&quot;|&apos;)?([^)]*)/gi)].some(([, , href, url]) => !/^\s*(?:#|data:image\/(?:png|jpeg);)/i.test(href ?? url));
 const NS = 'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"';
 const BAD = {"a script": ["<script>1</script>", "<svg:script/>"], "an event handler": ['<g onload="a()"/>', "<g\nonclick = 'a()'/>"], "a foreignObject": ["<foreignObject/>"], "an @import": ["<style>@import 'a.css';</style>"],
   "a reference out of the file": ['<image href="https://x.test/a.png"/>', "<image xlink:href='http://x.test/a.png'/>", '<use href="//x.test/a.svg#b"/>', '<image xlink:href="16046A76.jpg"/>', '<image href="&#104;ttps://x.test/a.png"/>', '<image href="data:image/svg+xml;base64,AA"/>', "<style>a{fill:url(https://x.test/a)}</style>", '<g style="fill:url( &quot;//x.test/a&quot;)"/>']};
 const GOOD = ['<path fill="url(#a)"/><use xlink:href="#b"/>', '<image href= "data:image/png;base64,AA"/>', "<style>a{fill:url('#a')}</style>", "<title>Turn on the button</title>"];
 test("no icon of this copy has code or a reference out of its file", () => {
-  for (const part of Object.values(BAD).flat()) assert.equal(breaks(`<svg ${NS}>${part}</svg>`), true, part);
-  for (const part of GOOD) assert.equal(breaks(`<svg ${NS}>${part}</svg>`), false, part);
+  for (const part of Object.values(BAD).flat()) assert.equal(hasCodeOrOutsideReference(`<svg ${NS}>${part}</svg>`), true, part);
+  for (const part of GOOD) assert.equal(hasCodeOrOutsideReference(`<svg ${NS}>${part}</svg>`), false, part);
   const icons = Object.entries(JSON.parse(real("d2-icons.json")));
   assert.ok(icons.length > 0);
-  assert.deepEqual(icons.filter(([, svg]) => breaks(svg)).map(([path]) => path), []);
+  assert.deepEqual(icons.filter(([, svg]) => hasCodeOrOutsideReference(svg)).map(([path]) => path), []);
 });
 test("NOTICE.md names the source, the date, the hashes, and every set of this copy", () => {
   const notice = real("NOTICE.md"), pin = realPin();
@@ -230,7 +221,6 @@ test("a page and an SVG that this copy makes hold their icons, one of each of th
   assert.doesNotMatch(svg, /https:\/\/icons\./);
 });
 
-// the script that makes the set is not in the public repository
 const SCRIPT = join(import.meta.dirname, "../icons.mjs"), noScript = existsSync(SCRIPT) ? false : "icons.mjs is not in this repository";
 test("icons.mjs leaves out an icon with code or with a reference out of its file, and says why", {skip: noScript}, async () => {
   const {bundleOf, check, pinOf} = await import(pathToFileURL(SCRIPT).href), wrap = (part) => `<svg ${NS}>${part}</svg>`;

@@ -8,7 +8,7 @@
 :root {
   color-scheme: light;
   --bg: #ffffff; --ink: #0a0f25; --soft: #676c7e; --line: #cfd2dd; --accent: #0d32b2;
-  --string: light-dark(#0a6b45, #8fd6a5); --bad: light-dark(#b3261e, #ffb4ab); --new: light-dark(#0a7a4b, #7fdcab); --warn: light-dark(#a85a00, #ffc27a);
+  --bad: light-dark(#c4284a, #e59a8d); --new: light-dark(#117555, #9bdda8); --warn: light-dark(#903a03, #fea92f);
   --panel: color-mix(in oklab, var(--bg) 96.5%, var(--ink)); --raise: light-dark(var(--bg), color-mix(in oklab, var(--bg) 90%, var(--ink)));
   --hair: color-mix(in oklab, var(--ink) 13%, var(--bg)); --field: color-mix(in oklab, var(--ink) 50%, var(--bg)); --quiet: color-mix(in oklab, var(--ink) 75%, var(--bg));
   --press: color-mix(in oklab, var(--ink) 9%, transparent); --tint: color-mix(in oklab, var(--accent) 10%, var(--bg)); --on-accent: var(--bg);
@@ -19,6 +19,7 @@
   --t0: 11px; --t1: 12px; --t2: 13px; --t3: 15px;
   --r1: 6px; --r2: 8px; --r3: 12px; --r4: 16px;
   --float: 0 1px 2px light-dark(#00000014, #00000066), 0 8px 24px -8px light-dark(#0000002e, #000000a6);
+  --code-name: light-dark(#115bcd, #9fadf7); --code-key: light-dark(#117555, #9bdda8); --code-value: light-dark(#7f4995, #dfb9fc); --code-text: light-dark(#55561b, #b3b552); --code-number: light-dark(#903a03, #fea92f); --code-ink: light-dark(#1b1c1f, #f4f5f8); --code-quiet: light-dark(#6b6d78, #a6abb8);
   /* what a note asks for, in the colors of SkillFlow */
   --k-wrong: light-dark(#c4284a, #e59a8d); --k-confusing: light-dark(#903a03, #fea92f); --k-missing: light-dark(#135a76, #b6e6ff); --k-simplify: light-dark(#117555, #9bdda8); --k-remove: light-dark(#40424a, #d2d5dd);
 }
@@ -47,7 +48,7 @@ button[aria-disabled=true] { opacity: .45; cursor: default; } button[aria-disabl
 .short { display: none; }
 kbd { font: 500 var(--t0)/1 var(--mono); padding: 3px 5px; border: 1px solid var(--hair); border-radius: var(--r1); color: var(--soft); background: var(--bg); }
 .sep { width: 1px; align-self: stretch; margin: 6px 3px; background: var(--hair); }
-.seg { display: inline-flex; gap: 2px; padding: 2px; background: var(--press); border-radius: var(--r2); }
+.seg { display: inline-flex; gap: 2px; padding: 2px; background: var(--press); border: 1px solid var(--hair); border-radius: var(--r2); }
 .seg button { min-height: 26px; padding: 0 10px; border-radius: var(--r1); color: var(--quiet); }
 .seg button[aria-pressed=true] { background: var(--raise); color: var(--ink); box-shadow: 0 1px 2px #0003; }
 .float, .pop, dialog { background: var(--raise); border: 1px solid var(--hair); box-shadow: var(--float); }
@@ -70,7 +71,6 @@ kbd { font: 500 var(--t0)/1 var(--mono); padding: 3px 5px; border: 1px solid var
 
 #no-script { max-width: 40em; margin: 0 auto; padding: 64px 24px; font-size: 18px; line-height: 1.6; } #no-script strong { font-size: 26px; line-height: 1.25; }
 
-/* ---------- frame ---------- */
 #app { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 #top { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; height: 48px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--hair); }
 .zone { display: flex; align-items: center; gap: 8px; min-width: 0; container-type: inline-size; }
@@ -108,7 +108,6 @@ kbd { font: 500 var(--t0)/1 var(--mono); padding: 3px 5px; border: 1px solid var
 .bar button.icon { width: 28px; color: var(--quiet); }
 .bar button.icon[aria-pressed=true] { color: var(--accent); }
 
-/* ---------- the outline of the page, in Read ---------- */
 #outline { width: 240px; display: flex; flex-direction: column; gap: 2px; padding: 12px 8px; overflow: auto; background: var(--panel); border-right: 1px solid var(--hair); }
 #outline button { flex: none; display: block; height: auto; min-height: 30px; padding: 5px 8px; white-space: normal; text-align: left; line-height: 1.35; color: var(--quiet); }
 #outline .h1 { font-weight: 700; color: var(--ink); }
@@ -118,7 +117,6 @@ kbd { font: 500 var(--t0)/1 var(--mono); padding: 3px 5px; border: 1px solid var
 #outline button[aria-current=true] { color: var(--accent); background: var(--tint); }
 #outline .fig[aria-current=true] { background: var(--bg); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 
-/* ---------- the strip of diagrams ---------- */
 #film { width: 148px; display: flex; flex-direction: column; gap: 14px; padding: 12px; overflow: auto; background: var(--panel); border-right: 1px solid var(--hair); }
 .tile { flex: none; display: grid; gap: 6px; height: auto; min-height: 0; padding: 0; border: 0; white-space: normal; text-align: left; }
 .tile:hover { background: none; }
@@ -139,19 +137,20 @@ kbd { font: 500 var(--t0)/1 var(--mono); padding: 3px 5px; border: 1px solid var
 .acts button:last-child:hover { color: var(--bad); }
 .tile.add .thumb { border-style: dashed; background: transparent; }
 
-/* ---------- the D2 text ---------- */
 #code { position: relative; width: var(--code-w, clamp(320px, 28vw, 420px)); display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); background: var(--panel); border-right: 1px solid var(--hair); }
 #app[data-mode=studio][data-dock=bottom] #code { width: auto; height: var(--code-h, 36vh); border-right: 0; border-top: 1px solid var(--hair); }
 #text { position: relative; min-height: 0; }
 #sources, .src { min-height: 0; height: 100%; }
 /* the editor wears the theme: the frame of the focus is one line at the top, and a name that the text repeats is marked in the accent */
 #sources .d2e:focus-within { outline: none; box-shadow: inset 0 2px 0 var(--accent); }
+#sources .d2e { --ink: var(--code-ink); --soft: var(--code-quiet); background: var(--bg); }
 #sources .d2e-match { background: color-mix(in oklab, var(--accent) 14%, transparent); box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 40%, transparent); }
-#sources .d2e-line.on { background: linear-gradient(90deg, color-mix(in oklab, var(--accent) 12%, transparent), transparent 85%); }
+#sources .d2e-line.on { background: color-mix(in oklab, var(--accent) 8%, transparent); }
 #sources :is(.d2e-say, .d2e-list) { background: var(--raise); }
 /* the switch of the Vim keys, and the name of the mode beside it */
 .vim[aria-pressed=true] { color: var(--accent); }
 .mode { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 6px; border-radius: var(--r1); font: 600 var(--t0)/1 var(--mono); color: var(--accent); background: var(--tint); }
+.mode[data-mode=insert] { color: var(--code-key); background: color-mix(in oklab, var(--code-key) 10%, var(--bg)); } .mode[data-mode=visual] { color: var(--code-value); background: color-mix(in oklab, var(--code-value) 10%, var(--bg)); } .mode[data-mode=replace] { color: var(--bad); background: color-mix(in oklab, var(--bad) 10%, var(--bg)); }
 .mode:empty { padding: 0; }
 /* the lines of the selection: a tint of the accent on its own lines, a lighter one on the lines of what it joins, and a tick for each at the edge */
 #bands { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -169,7 +168,6 @@ kbd { font: 500 var(--t0)/1 var(--mono); padding: 3px 5px; border: 1px solid var
 [data-dock=bottom] #grip { top: -5px; right: 0; left: 0; width: auto; height: 9px; cursor: row-resize; }
 [data-dock=bottom] #grip::after { width: 36px; height: 3px; }
 
-/* ---------- the sheet ---------- */
 /* clip, not hidden: a hidden box still scrolls when a field near its edge takes the focus, and the whole sheet moves with it */
 #stage { position: relative; overflow: clip; outline: none; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; background-color: var(--bg); container-type: inline-size; }
 #stage:focus-visible::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--accent); pointer-events: none; }
@@ -184,7 +182,7 @@ kbd { font: 500 var(--t0)/1 var(--mono); padding: 3px 5px; border: 1px solid var
   -webkit-mask-image: radial-gradient(560px circle at var(--mx, 0) var(--my, 0), #000, transparent 72%); mask-image: radial-gradient(560px circle at var(--mx, 0) var(--my, 0), #000, transparent 72%); }
 #glow.on { opacity: 1; }
 #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-#pic > svg { position: absolute; display: block; overflow: visible; font-size: 16px; /* D2 measures code at the browser's default size */ }
+#pic > svg { position: absolute; display: block; overflow: visible; font-size: 16px; }
 #pic svg svg > rect:first-child { fill: transparent; } /* the sheet shows through the diagram's own background */
 #pic [data-block] { cursor: pointer; outline: none; }
 #pic [data-block]:is(.hot, :focus-visible) { filter: drop-shadow(0 0 2.5px color-mix(in oklab, var(--accent) 70%, transparent)); }
@@ -240,23 +238,21 @@ kbd { font: 500 var(--t0)/1 var(--mono); padding: 3px 5px; border: 1px solid var
 #history-back { border-top: 1px solid var(--hair); } #history-back button { min-height: 28px; border-color: var(--hair); }
 .count { font: 600 var(--t0)/1 var(--ui); padding: 2px 5px; border-radius: 999px; background: var(--press); font-variant-numeric: tabular-nums; } .count:empty { display: none; }
 #banner { display: block; min-height: 0; max-width: 100%; padding: 7px 12px; color: var(--bad); border-color: var(--bad); text-align: left; white-space: normal; }
-/* one row at the foot of the sheet: the style of the sheet, the tools that draw, the zoom */
 #foot { position: absolute; left: 16px; right: 16px; bottom: 16px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 12px; pointer-events: none; }
 #foot > * { pointer-events: auto; height: 40px; }
+#boards, #open-style, #dock, #zoomer { background: color-mix(in oklab, var(--raise) 72%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5); }
 #open-style { justify-self: start; padding: 0 12px; }
 #open-style:hover { background: color-mix(in oklab, var(--raise) 92%, var(--ink)); }
 #dock, #zoomer { display: flex; align-items: center; gap: 2px; padding: 3px; }
 #zoomer { justify-self: end; }
 #zoom { min-width: 4.5ch; text-align: center; font-size: var(--t1); font-variant-numeric: tabular-nums; color: var(--quiet); }
 @container (max-width: 720px) { #dock kbd, #zoom-in, #zoom-out, #zoomer .sep, #zoom, #map, #toggle-map { display: none; } }
-/* the map of the diagram, over the zoom */
 #map { position: absolute; right: 16px; bottom: 68px; padding: 6px; overflow: hidden; cursor: crosshair; touch-action: none; }
 #map-pic { display: block; pointer-events: none; }
 #map-view { position: absolute; margin: 6px; border: 1.5px solid var(--accent); border-radius: 2px; background: color-mix(in oklab, var(--accent) 10%, transparent); pointer-events: none; }
 @container (max-width: 470px) { #dock button span, #open-style span { display: none; } }
 @container (max-width: 345px) { #dock .sep { display: none; } #dock button { width: 30px; padding: 0; justify-content: center; } #history-count { display: none; } }
 
-/* a card over the sheet has the width of its content wherever it stands: a width that the browser shrinks to the room at the right of the card would change with each move */
 #quick { display: grid; gap: 4px; padding: 3px; z-index: 5; width: max-content; max-width: calc(100% - 16px); }
 #quick .row { display: flex; align-items: center; min-width: 0; }
 #quick .label { flex: 0 1 auto; min-width: 44px; max-width: 170px; font-weight: 600; }
@@ -270,7 +266,6 @@ kbd { font: 500 var(--t0)/1 var(--mono); padding: 3px 5px; border: 1px solid var
 #quick .menu { max-height: 190px; overflow: auto; }
 .glyph { width: 50px; height: 40px; min-height: 0; padding: 3px; justify-content: center; border-color: var(--hair); }
 .glyph img { max-width: 100%; max-height: 100%; }
-/* the card of a new block: name, shape, and the way of its arrow */
 #maker { position: absolute; z-index: 5; width: 340px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px; }
 #maker-name { width: 100%; padding: 8px 10px; font-size: var(--t3); font-weight: 600; background: var(--bg); border: 1px solid var(--field); border-radius: var(--r2); outline: none; user-select: text; -webkit-user-select: text; }
 #maker-way { display: flex; }
@@ -300,7 +295,6 @@ kbd { font: 500 var(--t0)/1 var(--mono); padding: 3px 5px; border: 1px solid var
 #quick .danger:hover { color: var(--bad); }
 #inline { position: absolute; z-index: 5; min-width: 150px; padding: 8px 10px; resize: none; overflow: hidden; text-align: center; font-weight: 600; background: var(--raise); border: 2px solid var(--accent); border-radius: var(--r2); box-shadow: var(--float); outline: none; user-select: text; -webkit-user-select: text; }
 
-/* ---------- lists that open from a button: the style of the sheet, the export ---------- */
 .pop { position: fixed; inset: auto; max-width: calc(100vw - 16px); margin: 0; padding: 8px; color: var(--ink); overflow: auto; }
 .pop .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 0 6px; }
 .pop .head { display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; } .pop .head .dim { min-width: 0; font-size: var(--t1); }
@@ -339,7 +333,6 @@ kbd { font: 500 var(--t0)/1 var(--mono); padding: 3px 5px; border: 1px solid var
 #older { border-top: 1px solid var(--hair); } #older > p { margin-top: 8px; } #older-list { display: grid; gap: 6px; margin: 0; padding: 0 8px 8px; list-style: none; } #older-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; } #older-list button { border-color: var(--hair); }
 #keep-row { min-height: 41px; padding: 8px 0 0; border-top: 1px solid var(--hair); } #keep-row > button { border-color: var(--hair); } #keep-row > .risk, #keep-row > .primary { border-color: transparent; }
 
-/* ---------- the notes ---------- */
 #notes { width: 320px; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--hair); }
 #app[data-mode=read] #note-lines { display: none; }
 #notes-read { margin: 0; padding: 10px 12px; border-bottom: 1px solid var(--hair); font-size: var(--t1); }
@@ -392,7 +385,7 @@ kbd { font: 500 var(--t0)/1 var(--mono); padding: 3px 5px; border: 1px solid var
 .note .line { flex: 1; min-width: 0; min-height: 26px; padding: 0 6px; font-weight: 400; color: var(--soft); } .line span { overflow: hidden; text-overflow: ellipsis; }
 .note.folded [data-do=resolve] { min-height: 26px; padding: 0 8px; font-size: var(--t1); color: var(--quiet); }
 /* the card of a note becomes the field: its question stands over the two answers, and the other actions wait */
-.edit-note .ask strong { flex: 1 0 100%; } .note:has(.edit-note) .tools { display: none; } /* a draft has its own two buttons: no other one folds or deletes the note under it */
+.edit-note .ask strong { flex: 1 0 100%; } .note:has(.edit-note) .tools { display: none; }
 .note .edit-note { margin: 6px 0 4px; } .edit-note .row { display: flex; align-items: center; gap: 4px; padding: 0 6px 6px 12px; } .edit-note .row .dim { margin-right: auto; font-size: var(--t0); } .edit-note .row button { min-height: 28px; }
 #leaders { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
 #leaders path { fill: none; stroke: var(--accent); stroke-width: 1; opacity: .28; }
@@ -404,7 +397,6 @@ kbd { font: 500 var(--t0)/1 var(--mono); padding: 3px 5px; border: 1px solid var
 #leaders circle.near { opacity: .6; }
 #leaders text.rubber { font: 600 var(--t1) var(--ui); fill: var(--ink); stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }
 
-/* ---------- read: the page, with text that the reader changes ---------- */
 #read { overflow: auto; padding: 40px 24px 96px; font-size: 18px; line-height: 1.6; }
 .prose { position: relative; max-width: 720px; margin: 0 auto; border-radius: var(--r2); overflow-wrap: anywhere; }
 .prose > *, .view > * { margin: 0 0 16px; }
@@ -418,12 +410,13 @@ kbd { font: 500 var(--t0)/1 var(--mono); padding: 3px 5px; border: 1px solid var
 .prose code { font: .88em var(--mono); }
 .prose pre { padding: 12px 16px; overflow-x: auto; font: 14px/1.6 var(--mono); tab-size: 2; background: var(--panel); border: 1px solid var(--hair); border-radius: var(--r2); }
 .prose pre code { font: inherit; }
-/* a reader sees a long line whole: it wraps beside the button, and Copy gives the text as it was written */
 .snippet { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; background: var(--panel); border: 1px solid var(--hair); border-radius: var(--r2); }
 .prose .snippet pre { margin: 0; background: none; border: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .copy { min-height: 28px; margin: 8px; font-size: var(--t2); background: var(--bg); border-color: var(--field); }
-:is(.prose, #writer-paint) :is(.hljs-comment, .hljs-quote, .hljs-meta) { color: var(--soft); } :is(.prose, #writer-paint) :is(.hljs-string, .hljs-regexp, .hljs-symbol, .hljs-code) { color: var(--string); }
-:is(.prose, #writer-paint) :is(.hljs-keyword, .hljs-built_in, .hljs-type, .hljs-literal, .hljs-number, .hljs-attr, .hljs-attribute, .hljs-section, .hljs-bullet, .hljs-link, .hljs-variable) { color: var(--accent); }
+:is(.prose, #writer-paint) :is(.hljs-comment, .hljs-quote, .hljs-meta) { color: var(--soft); } :is(.prose, #writer-paint) .hljs-comment { font-style: italic; }
+:is(.prose, #writer-paint) :is(.hljs-keyword, .hljs-section) { color: var(--code-name); } :is(.prose, #writer-paint) :is(.hljs-attr, .hljs-attribute, .hljs-bullet, .hljs-link) { color: var(--code-key); }
+:is(.prose, #writer-paint) :is(.hljs-built_in, .hljs-type, .hljs-symbol, .hljs-variable) { color: var(--code-value); } :is(.prose, #writer-paint) :is(.hljs-string, .hljs-regexp, .hljs-code) { color: var(--code-text); }
+:is(.prose, #writer-paint) :is(.hljs-literal, .hljs-number) { color: var(--code-number); }
 .prose table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; overflow-wrap: break-word; } /* a wide table scrolls in its own place */
 .prose :is(th, td) { padding: 8px 16px; border-bottom: 1px solid var(--hair); vertical-align: top; }
 .prose th { font-weight: 600; border-bottom-color: var(--field); }
@@ -500,7 +493,6 @@ button.frame:hover { background-color: var(--bg); border-color: var(--accent); }
 .made button { padding: 0; font-weight: 400; } .made button:hover { background: none; }
 :is(.made, #licenses) a, .made button { color: inherit; text-decoration: underline; text-underline-offset: 2px; } :is(.made, #licenses) a:hover, .made button:hover { color: var(--ink); }
 
-/* ---------- dialogs ---------- */
 dialog { padding: 0; color: var(--ink); border-radius: var(--r4); max-width: calc(100vw - 24px); }
 dialog::backdrop { background: color-mix(in oklab, var(--ink) 28%, transparent); }
 dialog header { display: flex; align-items: center; gap: 12px; padding: 14px 12px 12px 18px; border-bottom: 1px solid var(--hair); font-size: var(--t3); }
@@ -617,7 +609,6 @@ dialog header .icon { margin-left: auto; align-self: center; }
 }
 @media (max-width: 355px) { .zone .search { display: none; } }
 
-/* on paper: Read is the whole page, not one screen of it */
 @media print {
   html, body:has(#app[data-mode=read]), #app[data-mode=read], #app[data-mode=read] :is(#studio, #read) { display: block; height: auto; overflow: visible; }
   #app[data-mode=read] :is(#top, #outline, #code, #notes, button:not(.frame), .frame > :not(img)), body:has(#app[data-mode=read]) > :not(#app) { display: none !important; }

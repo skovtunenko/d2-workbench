@@ -23,7 +23,6 @@ const HELPERS = `globalThis.H = {errors: [], $: (text) => document.querySelector
   bg: () => document.documentElement.style.getPropertyValue("--bg").toLowerCase()};
   addEventListener("error", (event) => H.errors.push(event.message)); addEventListener("unhandledrejection", (event) => H.errors.push(String(event.reason?.stack ?? event.reason))); void 0`;
 
-/** One page with these diagrams; `probe(name, run)` is a test on it that starts from the page as it was built. */
 async function withTexts(t, texts, probes) {
   const dir = mkdtempSync(join(tmpdir(), "d2-settings-test-")), file = join(dir, "c.html");
   writeFileSync(file, pageOfTexts(texts));
@@ -46,47 +45,46 @@ async function withTexts(t, texts, probes) {
 
 const ONE = `${SET}a -> b\n`, OWN = "# why\nvars: {\n  d2-config: {\n    layout-engine: tala # reads best\n    theme: 0\n    pad: 60\n  }\n}\nc -> d\n", TREE = `${SET}layout: hierarchical\nr -> s; r -> t\n`;
 test("each diagram has its own settings", {timeout: 180_000, skip}, (t) => withTexts(t, [ONE, OWN, TREE], [
-  ["the layout of the open diagram changes only its text and its picture, as one step", async (run) => {
+  ["the theme of the open diagram changes only its text and its picture, as one step", async (run) => {
     const svg = "d2Studio.doc.diagrams.map((it) => it.svg)";
     await run("H.until(() => d2Studio.doc.diagrams.every((it) => it.svg))");
     await run("d2Studio.go(1)");
     const before = await run(svg);
-    await run(`H.press('#layout [value="elk"]')`);
-    const now = OWN.replace("tala", "elk");
+    await run('H.$("#open-style").click(); H.until(() => H.$(\'#themes [value="1"]\'))');
+    await run("d2Studio.setView({theme: 1})");
+    const now = OWN.replace("theme: 0", "theme: 1");
     assert.deepEqual(await run("[H.texts(), H.steps()]"), [[ONE, now, TREE], [0, 1, 0]], "the comments, pad, and the other diagrams stay");
     const after = await run(svg);
     assert.deepEqual([after[0] === before[0], after[1] === before[1], after[2] === before[2]], [true, false, true]);
-    assert.deepEqual(await run(`[d2Studio.doc.diagrams[1].steps[1].what, H.$('#layout [aria-pressed="true"]').value, H.$("#style-name").textContent]`), ["layout-engine: elk", "elk", "D1"]);
+    assert.deepEqual(await run(`[d2Studio.doc.diagrams[1].steps[1].what, H.$('#themes [aria-pressed="true"]').value, H.$("#style-name").textContent]`), ["theme: 1", "1", "D1"]);
     await run("d2Studio.go(0)");
-    assert.equal(await run(`H.$('#layout [aria-pressed="true"]').value`), "tala", "the panel shows the settings of the open diagram");
+    assert.equal(await run(`H.$('#themes [aria-pressed="true"]').value`), "0", "the panel shows the settings of the open diagram");
     await run("d2Studio.go(1).then(() => d2Studio.undo())");
     assert.deepEqual(await run("H.texts()"), [ONE, OWN, TREE]);
   }],
-  ["theme, sketch, and direction go to their places, and nothing goes to the end of the text", async (run) => {
+  ["theme, sketch, and direction go to their places, nothing goes to the end of the text, and a value that stands there already is no step", async (run) => {
     await run(`H.press('#direction [value="right"]')`);
     await run('H.press("#sketch")');
     await run('H.$("#open-style").click(); H.until(() => H.$(\'#themes [value="200"]\'))');
     await run(`H.press('#themes [value="200"]')`);
     assert.deepEqual(await run("[H.texts(), H.steps(), H.$('#themes [aria-pressed=true]').value, H.$('#sketch').checked]"), [[`${set({theme: 200, sketch: true})}direction: right\na -> b\n`, OWN, TREE], [3, 0, 0], "200", true]);
-    // a value that stands in the text already is no step
     await run(`H.$('#themes [value="200"]').click(); H.wait(200)`);
     assert.deepEqual(await run("H.steps()"), [3, 0, 0]);
   }],
   ["a text without the block gets it at its top, and a warning until then", async (run) => {
     await run('d2Studio.doc.diagrams[0].editor.replace("a -> b\\n"); H.until(() => d2Studio.doc.diagrams[0].good === "a -> b\\n")');
     assert.deepEqual(await run('[d2Studio.doc.diagrams[0].problems.map((it) => [it.from[0], it.severity, it.message]).slice(0, 1), H.$("#banner").hidden, d2Studio.doc.diagrams[0].good, H.$("#sources .warning") !== null]'),
-      [[[0, "warning", "the diagram does not set layout-engine and theme: write them in vars.d2-config at the top of its text"]], true, "a -> b\n", true], "it is drawn and kept");
-    await run(`H.press('#layout [value="dagre"]')`);
-    assert.equal(await run("H.texts()[0]"), `${set({"layout-engine": "dagre"})}a -> b\n`);
+      [[[0, "warning", "write layout-engine: tala and a theme in vars.d2-config at the top of the diagram"]], true, "a -> b\n", true], "it is drawn and kept");
+    await run('H.press("#sketch")');
+    assert.equal(await run("H.texts()[0]"), `${set({sketch: true})}a -> b\n`);
   }],
-  ["a layout that D2 refuses changes nothing and says why", async (run) => {
-    await run("d2Studio.go(2)");
-    for (const engine of ["elk", "dagre"]) {
-      await run(`H.press('#layout [value="${engine}"]')`);
-      await run("H.until(() => H.toast())");
-      assert.match(await run("H.toast()"), new RegExp(`^Not drawn: layout: hierarchical requires TALA, but "${engine}" was selected`));
-      assert.deepEqual(await run(`[H.texts()[2], d2Studio.doc.diagrams[2].steps.length, H.$('#layout [aria-pressed="true"]').value, H.$("#banner").hidden, d2Studio.ui.places.has("r")]`), [TREE, 1, "tala", true, true]);
-    }
+  ["an old engine and an old key are drawn with a warning at their lines, and a new theme leaves one key", async (run) => {
+    const old = "vars: {\n  d2-config: {\n    layout-engine: elk\n    theme-id: 200\n  }\n}\na -> b\n";
+    await run(`d2Studio.doc.diagrams[0].editor.replace(${JSON.stringify(old)}); H.until(() => d2Studio.doc.diagrams[0].good === ${JSON.stringify(old)})`);
+    assert.deepEqual(await run("d2Studio.doc.diagrams[0].problems.filter((it) => /TALA|theme-id/.test(it.message)).map((it) => [it.from, it.severity])"), [[[2, 4], "warning"], [[3, 4], "warning"]]);
+    assert.match(await run("d2Studio.doc.diagrams[0].svg"), /#1E1E2E/i);
+    await run("d2Studio.setView({theme: 3})");
+    assert.equal(await run("H.texts()[0]"), old.replace("theme-id: 200", "theme: 3"));
   }],
   ["a new diagram starts with its settings written out: the blank one and every form", async (run) => {
     await run('H.$("#film .add").click(); H.$("#gallery-list .blank").click(); H.until(() => d2Studio.doc.diagrams.length === 4)');
@@ -94,7 +92,7 @@ test("each diagram has its own settings", {timeout: 180_000, skip}, (t) => withT
     assert.deepEqual(await run("[H.texts()[3], d2Studio.doc.diagrams[3].problems, d2Studio.doc.diagrams[3].key]"), [BLANK, [], "New diagram"]);
     for (const {name, source} of await run("d2Studio.doc.forms")) assert.deepEqual([Boolean(settingsOf(source)["layout-engine"]), Boolean(settingsOf(source).theme), /^(#.*\n)*vars: \{\n  d2-config: \{\n/.test(source)], [true, true, true], name);
   }],
-  ["Apply to all diagrams is one step on every diagram, and one Undo and one Redo", async (run) => {
+  ["Apply to all diagrams is one step on every diagram, and one Undo and one Redo, also from another diagram, and a later edit stays", async (run) => {
     await run(`H.press('#direction [value="up"]')`);
     await run("d2Studio.setView({theme: 200, sketch: true, 'theme-overrides': {B1: '#C0392B'}})");
     const from = await run("H.texts()"), look = {theme: "200", sketch: "true", "theme-overrides": {B1: "#C0392B"}, "layout-engine": "tala"};
@@ -108,18 +106,11 @@ test("each diagram has its own settings", {timeout: 180_000, skip}, (t) => withT
     assert.deepEqual(await run("[H.texts(), H.steps()]"), [from, [2, 0, 0]]);
     await run("d2Studio.redo()");
     assert.deepEqual(await run("H.texts()"), all);
-    // from another diagram too; a diagram with a later edit keeps its text
     await run("d2Studio.go(1).then(() => d2Studio.act('later')).then(() => d2Studio.go(2)).then(() => d2Studio.undo())");
     assert.deepEqual(await run("H.texts()"), [from[0], `${all[1]}later\n`, from[2]]);
     await run('H.$("#toast").replaceChildren(); d2Studio.go(1).then(() => { H.$("#apply-all").click(); return H.until(() => H.named?.("Undo") ?? H.$("#toast button")); })');
     await run('H.$("#toast button").click(); H.wait(300)');
     assert.deepEqual(await run("H.texts()"), [from[0], `${all[1]}later\n`, from[2]], "the button of the message is the same Undo");
-  }],
-  ["Apply to all diagrams names a diagram that D2 refuses, and it keeps its own settings", async (run) => {
-    await run(`H.press('#layout [value="elk"]')`);
-    await run('H.$("#toast").replaceChildren(); H.$("#apply-all").click(); H.until(() => H.toast())');
-    assert.match(await run("H.toast()"), /^“D2” keeps its settings: layout: hierarchical requires TALA/);
-    assert.deepEqual((await run("H.texts()")).map((text) => settingsOf(text)["layout-engine"]), ["elk", "elk", "tala"]);
   }],
   ["the page has the colors of the open diagram in the studio, and of the first one in Read and in the page to read", async (run) => {
     await run("d2Studio.go(1).then(() => d2Studio.setView({theme: 200}))");
@@ -147,9 +138,8 @@ test("each diagram has its own settings", {timeout: 180_000, skip}, (t) => withT
     await run('d2Studio.setView({"theme-overrides": {B1: "#C0392B"}}).then(() => H.$("#open-style").click()); H.until(() => H.$(\'#themes [value="1"]\'))');
     await run(`H.press('#themes [value="1"]')`);
     assert.equal(await run("H.texts()[0]"), `${set({theme: 1, "theme-overrides": {B1: "#C0392B"}})}a -> b\n`);
-    // all eighteen, from a page of another person: a theme that this browser does not know
-    const whole = Object.fromEntries("N1 N2 N3 N4 N5 N6 N7 B1 B2 B3 B4 B5 B6 AA2 AA4 AA5 AB4 AB5".split(" ").map((code, n) => [code, code === "N7" ? "#FFFFFF" : `#1010${(16 + n).toString(16)}`]));
-    await run(`H.$("#style").hidePopover(); d2Studio.setView({"theme-overrides": ${JSON.stringify(whole)}}).then(() => { H.$("#open-style").click(); return H.until(() => H.$("#own-themes [aria-pressed=true]")); })`);
+    const wholeThemeUnknownHere = Object.fromEntries("N1 N2 N3 N4 N5 N6 N7 B1 B2 B3 B4 B5 B6 AA2 AA4 AA5 AB4 AB5".split(" ").map((code, n) => [code, code === "N7" ? "#FFFFFF" : `#1010${(16 + n).toString(16)}`]));
+    await run(`H.$("#style").hidePopover(); d2Studio.setView({"theme-overrides": ${JSON.stringify(wholeThemeUnknownHere)}}).then(() => { H.$("#open-style").click(); return H.until(() => H.$("#own-themes [aria-pressed=true]")); })`);
     assert.equal(await run('H.$("#own-themes [aria-pressed=true]").textContent'), "Colors of this diagram");
     await run(`H.press('#themes [value="3"]')`);
     assert.equal(await run("H.texts()[0]"), `${set({theme: 3})}a -> b\n`);
@@ -185,7 +175,7 @@ test("the menu has every shape of D2 that works without a file", {timeout: 120_0
     await run(`H.press('#quick [title="sequence diagram"]')`);
     assert.equal(await run("H.texts()[0]"), `${SET}a: A\na.shape: cloud\na.layout: null\n`, "a second press takes the layout away");
   }],
-  ["in a sequence, its own shapes too", async (run) => {
+  ["in a sequence, its own shapes too, and the last one does not go to a diagram that refuses it", async (run) => {
     await run('d2Studio.go(1).then(() => { d2Studio.select("m"); H.$(\'#quick [title="Shape"]\').click(); })');
     assert.deepEqual(await run('H.all("#quick .glyph").slice(-3).map((it) => it.title)'), ["sequence-diagram-checkpoint", "edge-group", "actor-group"]);
     assert.ok(await run('H.until(() => H.all("#quick .glyph img").every((it) => it.naturalWidth > 0))'));
@@ -193,7 +183,6 @@ test("the menu has every shape of D2 that works without a file", {timeout: 120_0
     assert.match(await run("H.texts()[1]"), /m: M\nm\.shape: sequence-diagram-checkpoint\n$/);
     await run('H.$("#add-block").click(); H.$(\'#maker-shapes [value="edge-group"]\').click(); H.$("#maker-name").value = "Retry"; H.$("#maker").requestSubmit(); H.until(() => d2Studio.ui.places.has("Retry"))');
     assert.match(await run("H.texts()[1]"), /Retry\nRetry\.shape: edge-group\n$/);
-    // the shape of the last block does not go to a place that refuses it
     await run('d2Studio.go(0).then(() => H.$("#add-block").click())');
     assert.deepEqual(await run('[H.all("#maker-shapes .glyph").length, H.$("#maker-shapes [aria-pressed=true]").value]'), [24, "rectangle"]);
   }],

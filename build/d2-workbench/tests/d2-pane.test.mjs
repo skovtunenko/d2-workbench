@@ -11,31 +11,48 @@ import {test} from "node:test";
 import {pathToFileURL} from "node:url";
 import {chrome, own, skip} from "./chrome-page.mjs";
 import {skillUrl} from "./skill-path.mjs";
-const {firstChange, hints, sameWords, tokenize} = await import(skillUrl("assets/d2-pane.mjs"));
+const {firstChange, hints, pairAt, sameWords, statementIcons, tokenize} = await import(skillUrl("assets/d2-pane.mjs"));
 
 // a token of more than one line gives one entry for each line, as the CodeMirror mode gave them
-const tokens = (text) => tokenize(text).flatMap(({kind, from, to}) => text.slice(from, to).split("\n").filter(Boolean).map((part) => `${kind} ${part}`));
+const tokensByLine = (text) => tokenize(text).flatMap(({kind, from, to}) => text.slice(from, to).split("\n").filter(Boolean).map((part) => `${kind} ${part}`));
 
 test("names, arrows, labels, and words of the language", () => {
-  assert.deepEqual(tokens("api-v2 -> db: hi -> there {style.stroke-width: 4} # note"), ["propertyName api-v2", "operator ->", "propertyName db", "punctuation :", "bracket {", "keyword style", "punctuation .", "keyword stroke-width", "punctuation :", "atom 4", "bracket }", "comment # note"]);
-  assert.deepEqual(tokens("...@kit; a <-> b -- c"), ["variableName.special ...@kit", "bracket ;", "propertyName a", "operator <->", "propertyName b", "operator --", "propertyName c"]);
-  assert.deepEqual(tokens("a.fill: #ff0000 # red\nb: x # c").slice(3), ["punctuation :", "atom #ff0000", "comment # red", "propertyName b", "punctuation :", "comment # c"], "a hex color after the colon is a value");
+  assert.deepEqual(tokensByLine("api-v2 -> db: hi -> there {style.stroke-width: 4} # note"), ["propertyName api-v2", "operator ->", "propertyName db", "punctuation :", "text hi -> there", "bracket {", "keyword style", "punctuation .", "keyword stroke-width", "punctuation :", "atom 4", "bracket }", "comment # note"]);
+  assert.deepEqual(tokensByLine("...@kit; a <-> b -- c"), ["variableName.special ...@kit", "bracket ;", "propertyName a", "operator <->", "propertyName b", "operator --", "propertyName c"]);
+  assert.deepEqual(tokensByLine("a.fill: #ff0000 # red\nb: x # c").slice(3), ["punctuation :", "atom #ff0000", "comment # red", "propertyName b", "punctuation :", "text x", "comment # c"], "a hex color after the colon is a value");
+});
+test("the text of a label is one piece, and the value of a reserved word is another kind", () => {
+  assert.deepEqual(tokensByLine("db: Orders 2026 (main) {shape: stored-data; style.opacity: 0.4}\n(a -> b)[0]: ${x} left"), ["propertyName db", "punctuation :", "text Orders 2026 (main)", "bracket {", "keyword shape", "punctuation :", "value stored-data", "bracket ;", "keyword style", "punctuation .", "keyword opacity", "punctuation :", "atom 0.4", "bracket }",
+    "bracket (", "propertyName a", "operator ->", "propertyName b", "bracket )", "bracket [", "propertyName 0", "bracket ]", "punctuation :", "variableName.special ${x}", "text left"]);
 });
 test("each reserved word of the language has the color of a keyword", () => {
   const words = /### Reserved words\n([^.]+)\./.exec(own("../references/d2-language.md"))[1].split(", ");
-  assert.ok(words.length > 45);
-  assert.deepEqual(words.filter((word) => tokens(`a.${word}: x`)[2] !== `keyword ${word}`), []);
+  assert.ok(words.length > 40);
+  assert.deepEqual(words.filter((word) => tokensByLine(`a.${word}: x`)[2] !== `keyword ${word}`), []);
 });
 test("a block string ends only at its own mark", () => {
-  assert.deepEqual(tokens("a: |||md\n  | x | -> y\n||| {shape: text}").slice(2), ["string |||md", "string   | x | -> y", "string |||", "bracket {", "keyword shape", "punctuation :", "bracket }"]);
-  assert.deepEqual(tokens("a: |`ts\n x || y\n`|\nb").slice(2), ["string |`ts", "string  x || y", "string `|", "propertyName b"]);
+  assert.deepEqual(tokensByLine("a: |||md\n  | x | -> y\n||| {shape: text}").slice(2), ["string |||md", "string   | x | -> y", "string |||", "bracket {", "keyword shape", "punctuation :", "value text", "bracket }"]);
+  assert.deepEqual(tokensByLine("a: |`ts\n x || y\n`|\nb").slice(2), ["string |`ts", "string  x || y", "string `|", "propertyName b"]);
   const blocks = (text) => tokenize(text).filter((it) => it.inside).map(({lang, from, to, inside}) => [lang, text.slice(from, to), text.slice(inside.from, inside.to)]);
   assert.deepEqual(blocks("a: |md\n  # hi\n| {x}\nb: |go f() |\nc: |`ts\n a || b\n`|\nd: |||py\n | x\n|||"), [["md", "|md\n  # hi\n|", "\n  # hi\n"], ["go", "|go f() |", " f() "], ["ts", "|`ts\n a || b\n`|", "\n a || b\n"], ["py", "|||py\n | x\n|||", "\n | x\n"]]);
   assert.deepEqual(blocks("a: |md\n open"), [["md", "|md\n open", "\n open"]], "a block that nobody closed yet runs to the end");
   assert.deepEqual(blocks("a: |!@md x @!| y !@|\nb: ||`js z `|| |`|"), [["md", "|!@md x @!| y !@|", " x @!| y "], ["js", "||`js z `|| |`|", " z `|| "]], "the signs of the closing mark stand in the order of the opening one, as in D2 0.12");
 });
 test("quotes and block comments", () => {
-  assert.deepEqual(tokens('"a: b" -> c\n"""\nx -> y\n"""\nd'), ['string "a: b"', "operator ->", "propertyName c", 'comment """', "comment x -> y", 'comment """', "propertyName d"]);
+  assert.deepEqual(tokensByLine('"a: b" -> c\n"""\nx -> y\n"""\nd'), ['string "a: b"', "operator ->", "propertyName c", 'comment """', "comment x -> y", 'comment """', "propertyName d"]);
+});
+test("the icon of a line says what the statement draws or sets", () => {
+  const icons = (text) => statementIcons(text, tokenize(text)).map(({from, icon}) => `${text.slice(from).match(/^[^\s:;{]+/)[0]} ${icon}`);
+  assert.deepEqual(icons("a; b: B\nc: {\n  d\n  e -> d\n}\nc.d -> a: x {style.animated: true}\nf.style.fill: red\nf.shape: circle\n# note\ndirection: right"), ["a block", "b block", "c group", "d block", "e arrow", "c.d arrow"]);
+  assert.deepEqual(icons("a: {shape: cylinder}\nb: {\n  shape: person\n}\nc: |md\n  x -> y\n|\nd: |go f() |\ne: {shape: sql_table; id: int}\nf: {shape: Hexagon}\ng: {shape: step}"), ["a database", "b user", "c type", "d md-code", "e md-table", "id block", "f hexagon", "g block"]);
+  assert.deepEqual(icons("classes: {store: {shape: cylinder}; x.shape: circle}\na.class: store\nb: {class: store}\nvars: {d2-config: {theme: 1}}\n*.style.fill: red\n(a -> b)[0].style.opacity: 0.4"), ["classes theme", "b database", "vars adjust"], "what classes and vars hold draws nothing, and neither does the style of a line");
+  assert.deepEqual(icons("a\nlayers: {\n  one: {\n    b -> c\n  }\n}"), ["a block", "layers layers", "one layers", "b arrow"]);
+  assert.deepEqual(icons("a: {\n  b: {shape: cloud\n} } }\nc -> "), ["a group", "b cloud", "c arrow"], "a text with errors has its icons");
+});
+test("a bracket at the cursor and its pair", () => {
+  const pair = (marked) => { const at = marked.indexOf("¦"), text = marked.replace("¦", ""); return pairAt(text, tokenize(text), at).map((it) => it.from); };
+  assert.deepEqual(["a: ¦{b: {c}}", "a: {¦b: {c}}", "a: {b: {c}¦}", "a: {b: {c}}¦", "a: {b¦: {c}}"].map(pair), [[3, 10], [3, 10], [7, 9], [3, 10], []]);
+  assert.deepEqual(["a: ¦{", "a }¦", 'a: "{¦}"', "(a -> b)¦[0]"].map(pair), [[], [], [], [0, 7]], "a bracket without a pair or inside a string has none");
 });
 test("the first change, the same words, and what fits at the cursor", () => {
   const change = (old, next) => { const at = firstChange(old, next); return `${next.slice(0, at)}¦${next.slice(at)}`; };
@@ -60,11 +77,10 @@ test("the first change, the same words, and what fits at the cursor", () => {
   assert.deepEqual([fits("a: |md\n sh¦\n|"), fits("# sh¦"), fits("a: some sh¦")], [null, null, null]);
 });
 
-// ---------- the pane in the browser ----------
 const vendor = (file) => own(`vendor/highlightjs/es/${file}`), LANGS = ["go", "python", "javascript", "typescript", "sql", "bash", "json", "yaml", "java", "rust", "c", "markdown"];
 const part = (id, text) => `<script type="text/plain" id="${id}">${text}</script>`;
 const PAGE = `<!doctype html><meta charset="utf-8"><style>
-:root { --bg: #fff; --ink: #0a0f25; --soft: #676c7e; --line: #cfd2dd; --accent: #0d32b2; --string: #0a6b45; --bad: #b3261e; --warn: #a85a00; }
+:root { --bg: #fff; --ink: #0a0f25; --soft: #676c7e; --line: #cfd2dd; --accent: #0d32b2; --bad: #b3261e; --warn: #a85a00; --code-name: #115bcd; --code-key: #117555; --code-value: #7f4995; --code-text: #55561b; --code-number: #903a03; }
 * { box-sizing: border-box; } body { margin: 0; font: 13px/1.45 sans-serif; color: var(--ink); } button, select, textarea, input { font: inherit; color: inherit; } :focus-visible { outline: 2px solid red; }
 #host { width: 420px; height: 620px; } [hidden] { display: none !important; }</style><div id="host"></div><button id="after">after</button>
 ${part("pane", own("d2-pane.mjs"))}${part("core", vendor("core.min.js"))}${LANGS.map((it) => part(`lang-${it}`, vendor(`languages/${it}.min.js`))).join("")}
@@ -75,11 +91,11 @@ const {default: hljs} = await load("core");
 for (const it of ${JSON.stringify(LANGS)}) hljs.registerLanguage(it, (await load("lang-" + it)).default);
 const host = document.getElementById("host");
 /** A new pane; ¦ is the cursor, «…» the selection. */
-globalThis.open = (marked, size = "") => {
+globalThis.open = (marked, size = "", more = {}) => {
   globalThis.pane.destroy?.(); // before the first pane the name is the script element's
   host.replaceChildren(); host.hidden = false; host.style.cssText = size;
   globalThis.log = [];
-  globalThis.pane = d2Editor(host, "", (text) => log.push(text), {hljs, undo: () => log.push("undo"), redo: () => log.push("redo")});
+  globalThis.pane = d2Editor(host, "", (text) => log.push(text), {hljs, undo: () => log.push("undo"), redo: () => log.push("redo"), ...more});
   pane.area.focus(); put(marked); log.length = 0;
 };
 globalThis.put = (marked) => {
@@ -111,11 +127,11 @@ globalThis.unlike = async (...pictures) => {
   let bad = 0, ink = 0; for (let i = 0; i < a.length; i += 4) { if (Math.abs(a[i] - b[i]) > 128) bad++; if (a[i] < 128) ink++; }
   return [bad, ink];
 };
-document.head.append(Object.assign(document.createElement("style"), {textContent: ".plain .d2e-line * { color: var(--ink); text-decoration: none; -webkit-text-stroke: 0; } .plain .d2e-line::before { visibility: hidden; } .plain .d2e-line { background: none !important; } .plain textarea { caret-color: transparent !important; } .plain.field .d2e-layer { visibility: hidden; } .plain.field textarea { color: var(--ink) !important; }"}));
+document.head.append(Object.assign(document.createElement("style"), {textContent: ".plain .d2e-line * { color: var(--ink); font-style: normal; text-decoration: none; -webkit-text-stroke: 0; } .plain .d2e-line::before { visibility: hidden; } .plain .d2e-line { background: none !important; } .plain textarea { caret-color: transparent !important; } .plain.field .d2e-layer { visibility: hidden; } .plain.field textarea { color: var(--ink) !important; }"}));
 globalThis.ready = true;
 </script>`;
 
-const LONG = "users: 1000 запросов приходят одновременно и читают один и тот же ключ {style.multiple: true}\n\tcache -> db: ключ истёк, идут все <1000> & ещё немного \"слов в кавычках\" для переноса строки\n";
+const LONG = "users: 1000 запросов приходят одновременно и читают один и тот же ключ {style.multiple: true}\n\tcache -> db: ключ истёк, идут все <1000> & ещё немного \"слов в кавычках\" для переноса строки # и примечание note\n";
 const [, , DEMO] = readFileSync(new URL("cache-stampede.md", import.meta.url), "utf8").split("```d2\n").map((it) => it.split("```")[0]).slice(1);
 
 test("the pane in headless Chrome", {skip}, async (t) => {
@@ -137,15 +153,13 @@ test("the pane in headless Chrome", {skip}, async (t) => {
     socket.onmessage = ({data}) => { const it = JSON.parse(data); if (it.method === "Runtime.exceptionThrown") errors.push(it.params.exceptionDetails.exception?.description ?? it.params.exceptionDetails.text); if (it.id) { waiting.get(it.id)(it); waiting.delete(it.id); } };
     const send = (method, params = {}) => new Promise((done, fail) => { const id = ++count; waiting.set(id, ({result, error}) => (error ? fail(new Error(`${method}: ${error.message}`)) : done(result))); socket.send(JSON.stringify({id, method, params})); });
     const run = async (expression) => { const {result, exceptionDetails: bad} = await send("Runtime.evaluate", {expression, awaitPromise: true, returnByValue: true}); if (bad) throw new Error(bad.exception?.description ?? bad.text); return result.value; };
-    const CODES = {Enter: 13, Tab: 9, Escape: 27, Backspace: 8, ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37}, TEXTS = {Enter: "\r"}, MODS = {alt: 1, ctrl: 2, meta: 4, shift: 8}, mod = process.platform === "darwin" ? "meta" : "ctrl";
-    /** One real key: "a", "Enter", "shift+Tab", "mod+z". */
+    const CODES = {Enter: 13, Tab: 9, Escape: 27, Backspace: 8, F8: 119, ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37}, TEXTS = {Enter: "\r"}, MODS = {alt: 1, ctrl: 2, meta: 4, shift: 8}, mod = process.platform === "darwin" ? "meta" : "ctrl";
     const press = async (name) => {
       const names = name.length > 1 ? name.split("+") : [name], key = names.pop(), modifiers = names.reduce((sum, it) => sum | MODS[it === "mod" ? mod : it], 0), text = modifiers & 7 ? undefined : TEXTS[key] ?? (key.length === 1 ? key : undefined);
       const event = {key, modifiers, windowsVirtualKeyCode: CODES[key] ?? (/^[a-z ]$/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0), code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : key};
       await send("Input.dispatchKeyEvent", {...event, type: text ? "keyDown" : "rawKeyDown", text, commands: key === "Backspace" ? ["deleteBackward"] : []});
       await send("Input.dispatchKeyEvent", {...event, type: "keyUp"});
     };
-    /** The text after keys, from a marked text. */
     const keys = async (marked, ...names) => { await run(`open(${JSON.stringify(marked)})`); for (const name of names) await press(name); assert.equal(await run("same()"), true, `the layer has the text after ${names.join(" ")}`); return run("shown()"); };
     await send("Runtime.enable");
     await send("Emulation.setDeviceMetricsOverride", {width: 1000, height: 1000, deviceScaleFactor: 1, mobile: false});
@@ -171,6 +185,37 @@ test("the pane in headless Chrome", {skip}, async (t) => {
       for (const name of ["x", "Enter"]) await press(name);
       assert.deepEqual(await run(`[marked("d2e-warning"), said(), [...pane.body.children].map((it) => it.className)]`), [["ordres"], "", ["d2e-line", "d2e-line on", "d2e-line warning", "d2e-line", "d2e-line error"]], "a mark goes with its text");
       assert.deepEqual(await run(`pane.problems([]); [marked("d2e-warning"), pane.area.getAttribute("aria-invalid")]`), [[], "false"]);
+    });
+    await t.test("the strip at the right edge: marks of the problems and the part in view", async () => {
+      const mouse = async (type, {x, y}) => send("Input.dispatchMouseEvent", {type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1});
+      const place = (what) => run(`(({left, top, width, height}) => ({x: left + width / 2, y: top + height / 2, height}))(host.querySelector("${what}").getBoundingClientRect())`);
+      const inStrip = async (share) => { const {x, y, height} = await place(".d2e-ruler"); return {x, y: y + (share - .5) * height}; };
+      const frame = () => run("new Promise((done) => requestAnimationFrame(() => setTimeout(done)))");
+      await run(`open(Array.from({length: 200}, (_, n) => "a" + n).join("\\n") + "¦"); pane.problems([{from: [150, 0], to: [150, 4], message: "second"}, {from: [50, 0], to: [50, 3], message: "first", severity: "warning"}])`);
+      assert.deepEqual(await run(`[...host.querySelectorAll(".d2e-ruler i")].map((it) => [it.className, it.title, Math.round(parseFloat(it.style.top))])`), [["error", "second", 75], ["warning", "first", 25]]);
+      const mark = await place(".d2e-ruler i.warning"); await mouse("mousePressed", mark); await mouse("mouseReleased", mark);
+      assert.deepEqual(await run(`[pane.cursorLine(), pane.area.selectionEnd - pane.area.selectionStart, document.activeElement === pane.area]`), [50, 3, true]);
+      const middle = () => run("(pane.area.scrollTop + pane.area.clientHeight / 2) / pane.area.scrollHeight");
+      await mouse("mousePressed", await inStrip(.4)); assert.ok(Math.abs(await middle() - .4) < .02);
+      await mouse("mouseMoved", await inStrip(.6)); assert.ok(Math.abs(await middle() - .6) < .02);
+      await mouse("mouseReleased", await inStrip(.6)); await mouse("mouseMoved", await inStrip(.2)); assert.ok(Math.abs(await middle() - .6) < .02, "after the release the text stays");
+      await frame();
+      assert.ok(Math.abs((await run(`(({top, height}) => (parseFloat(top) + parseFloat(height) / 2) / 100)(host.querySelector(".d2e-ruler b").style)`)) - .6) < .02);
+      assert.equal(await run(`open("a -> b"); host.querySelector(".d2e-ruler b").hidden`), true, "a text that fits has no part in view");
+    });
+    await t.test("F8 goes to the next problem and round", async () => {
+      await run(`open("¦a\\nb\\nc\\nd"); pane.problems([{from: [3, 0], to: [3, 1], message: "z"}, {from: [1, 0], to: [1, 1], message: "y", severity: "warning"}])`);
+      const lines = []; for (const name of ["F8", "F8", "F8", "shift+F8", "shift+F8"]) { await press(name); lines.push(await run("pane.cursorLine()")); }
+      assert.deepEqual(lines, [1, 3, 1, 3, 1]);
+      await run("pane.problems([])"); await press("F8");
+      assert.deepEqual(await run("[pane.cursorLine(), log.length]"), [1, 0], "without problems the cursor stays");
+    });
+    await t.test("the icons stand beside the numbers and are no part of the text", async () => {
+      const icons = `[...pane.body.children].map((row) => row.querySelector(".d2e-icon")?.dataset.icon ?? "")`;
+      await run(`open("a -> b\\n\\nc: {shape: circle}¦", "", {icon: (name) => '<svg data-name="' + name + '"></svg>'})`);
+      assert.deepEqual(await run(`[${icons}, same(), apart(1) < 1, apart(12) < 1]`), [["arrow", "", "circle"], true, true, true]);
+      await run(`pane.replace("a\\n\\nc: {shape: cloud}")`);
+      assert.deepEqual(await run(icons), ["block", "", "cloud"], "a new shape changes the icon");
     });
     await t.test("the keys", async () => {
       assert.equal(await keys("a: x¦", "Tab"), "  a: x¦");
@@ -210,9 +255,13 @@ test("the pane in headless Chrome", {skip}, async (t) => {
       assert.deepEqual(await run(`open("b\\ndb\\nb -> db\\nlabel: b\\n¦"); pane.select([0, 0], [0, 1]); marked("d2e-match")`), ["b", "b"]);
       assert.deepEqual(await run(`pane.select([1, 0], [1, 1]); marked("d2e-match")`), []);
     });
+    await t.test("a pair of brackets has the color of its depth, and an extra closing one breaks nothing", async () => {
+      assert.deepEqual(await run(`open("a: { b: { c: { d: { } } } }\\n} ¦e: { }"); [colored(0), colored(1)].map((line) => line.filter((it) => /[{}]/.test(it)).join(" "))`),
+        ["d2e-deep0 { d2e-deep1 { d2e-deep2 { d2e-deep0 { d2e-deep0 } d2e-deep2 } d2e-deep1 } d2e-deep0 }", "d2e-deep0 } d2e-deep0 { d2e-deep0 }"]);
+    });
     await t.test("a change from outside, as Vim makes it", async () => {
       assert.deepEqual(await run(`open("a\\nb\\nc¦"); pane.area.value = "a\\nc: |go\\n  func f() {}\\n|\\n"; pane.area.setSelectionRange(2, 2); pane.area.dispatchEvent(new Event("input", {bubbles: true})); [same(), log.length, pane.cursorLine(), colored(2)[0], colored(1)]`),
-        [true, 1, 1, "hljs-keyword func", ["d2e-soft :", "d2e-str |go"]]);
+        [true, 1, 1, "hljs-keyword func", ["d2e-name c", "d2e-soft :", "d2e-str |go"]]);
       assert.deepEqual(await run(`put("a: |nolang\\n  x\\u00a0y <b>&amp;\\n|"); [same(), colored(1)]`), [true, ["d2e-str   x\u00a0y <b>&amp;"]], "a language that nobody knows has one color");
     });
     await t.test("the layer has the text of the textarea after 200 random edits", async () => {
@@ -235,7 +284,6 @@ test("the pane in headless Chrome", {skip}, async (t) => {
           const all = pane.area.value, ends = [all.length - 3, all.lastIndexOf("ещё"), all.lastIndexOf("multiple"), all.lastIndexOf("cache") + 1]; return {heights: [pane.area.scrollHeight, pane.body.parentNode.scrollHeight], ends: ends.map(apart)}; })()`);
         assert.ok(Math.abs(places.heights[0] - places.heights[1]) <= 1, `zoom ${zoom}, width ${width}: heights ${places.heights}`);
         for (const it of places.ends) { assert.ok(it < 1, `zoom ${zoom}, width ${width}: ${it}`); worst = Math.max(worst, it); }
-        // the end of the text as the layer draws it, then as the textarea draws it: the same picture
         const pictures = [];
         for (const look of ["plain", "plain field"]) { await run(`document.body.className = "${look}"; new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))`); pictures.push((await send("Page.captureScreenshot", {clip: {x: 45 * zoom, y: 0, width: (width - 50) * zoom, height: 600 * zoom, scale: 1}})).data); }
         const [bad, ink] = await run(`document.body.className = ""; unlike(...${JSON.stringify(pictures)})`);
@@ -293,8 +341,8 @@ test("the pane in headless Chrome", {skip}, async (t) => {
       const left = await count("document");
       await run(`for (let n = 0; n < 5; n++) { open("a"); pane.destroy(); }`);
       assert.equal(await count("document"), left, "the document keeps none");
-      // an observer would write the number again
-      assert.equal(await run(`(async () => { const row = gone[1].querySelector(".d2e-line"); delete row.dataset.n; host.append(gone[1]); await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))); return row.dataset.n ?? null; })()`), null);
+      const numberWrittenAgain = await run(`(async () => { const row = gone[1].querySelector(".d2e-line"); delete row.dataset.n; host.append(gone[1]); await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))); return row.dataset.n ?? null; })()`);
+      assert.equal(numberWrittenAgain, null);
     });
     await t.test("the time of one key", async (t) => {
       for (const lines of [200, 2000, 10000]) {

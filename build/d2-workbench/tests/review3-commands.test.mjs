@@ -18,13 +18,11 @@ const COMMAND = join(SKILL, "scripts/workbench.mjs");
 const runWith = (env, ...args) => { const {status, stdout, stderr} = spawnSync(process.execPath, [COMMAND, ...args], {encoding: "utf8", env: {...process.env, ...env}, timeout: 90_000}); return {status, out: stdout + stderr}; };
 const run = (...args) => runWith({}, ...args);
 const done = (...args) => { const {status, out} = run(...args); assert.equal(status, 0, out); return out; };
-const SET = settingsBlock(), GOOD = `${SET}a: Alpha\nb: Beta\na -> b: go\n`; // SET has 7 lines
+const SET = settingsBlock(), GOOD = `${SET}a: Alpha\nb: Beta\na -> b: go\n`;
 const BOARDS = `${SET}a: Alpha {link: layers.inner}\nlayers: {\n  inner: {\n    c: Gamma\n  }\n}\n`;
 const mdOf = (...texts) => `# Title\n\nWords.\n${texts.map((text, n) => `\n## Part ${n + 1}\n\n\`\`\`d2\n${text}\`\`\`\n`).join("")}\nEnd.\n`;
-/** Runs `work` in a folder of its own; `write(name, text)` gives the path of a new file there. */
 const inFolder = async (work) => { const dir = mkdtempSync(join(tmpdir(), "d2-review3-test-")); try { return await work(dir, (name, text) => { const path = join(dir, name); writeFileSync(path, text); return path; }); } finally { rmSync(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); } };
 const read = (path) => readFileSync(path, "utf8"), modeOf = (html) => /data-mode="(\w+)"/.exec(html)[1];
-/** The text of a built page after `change` of its data, as its reader saves it. */
 const changed = (html, change) => { const data = dataOf(html); change(data); return html.replace(/(id="data">)[\s\S]*?(<\/script>)/, (_, open, close) => open + JSON.stringify(data).replaceAll("<", "\\u003c") + close); };
 /** The data of a page whose reader deleted diagram `n`, as deleteDiagram of studio.js leaves it. */
 const without = (n) => (data) => { const [{built}] = data.diagrams.splice(n, 1); data.prose.splice(n, 2, data.prose[n].replace(/## .*\n\n$/, "") + data.prose[n + 1].trimStart()); data.gone = [{n, built}]; };
@@ -114,7 +112,7 @@ test("export of a page warns of what build refuses, and stops only at what D2 re
   const sketch = saved("sketch.html", `${GOOD}b -> extra\n`, "x\n"), {status, out} = run("export", sketch, "--format", "svg");
   assert.equal(status, 0, out);
   assert.match(out, /^warning: .*sketch\.html \(unpacked\):18: block "extra" is not declared.*\(diagram "Part 1"\)$/m);
-  assert.match(out, /^warning: .*the diagram does not set layout-engine and theme.*\(diagram "Part 2"\)$/m);
+  assert.match(out, /^warning: .*write layout-engine: tala and a theme.*\(diagram "Part 2"\)$/m);
   assert.deepEqual(readdirSync(join(dir, "sketch-svg")).sort(), ["1.svg", "2.svg"]);
   assert.doesNotMatch(done("export", join(dir, "c.html"), "--format", "svg"), /warning/);
 

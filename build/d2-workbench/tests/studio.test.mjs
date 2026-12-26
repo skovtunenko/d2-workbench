@@ -19,10 +19,7 @@ const {dataFor, pageOf} = await import(skillUrl("scripts/lib/page.mjs"));
 
 const D2 = "a -> b\n", concept = (text, diagram = `## One\n\n\`\`\`d2\n${D2}\`\`\`\n\n`) => `# Title\n\n${text}\n\n${diagram}End.\n`;
 
-// what each page does; `s` is the handle of the studio, `out` goes to the test
-const STEPS = [
-  // the reader's page: nothing is kept before an edit; a property change leaves the rest of its line; the saved studio remembers the build
-  `out.keptAtOpen = slots().length;
+const READER_EDITS = `out.keptAtOpen = slots().length;
   const it = s.doc.diagrams[0], text = async (now) => { await s.act("zz"); it.editor.replace(now); await s.draw(); };
   await text("direction: right; a -> b\\n");
   out.second = [await s.put("direction", "down") !== null, it.source];
@@ -65,9 +62,8 @@ const STEPS = [
   out.block = it.source;
   out.keptAfterEdit = slots().length;
   const data = JSON.parse(new DOMParser().parseFromString(await s.studioNow(), "text/html").querySelector("#data").textContent);
-  out.saved = {built: data.diagrams[0].built, source: data.diagrams[0].source, prose: data.prose[0], builtProse: data.built.prose[0], parts: [Object.keys(data), Object.keys(data.built)], comments: data.built.comments};`,
-  // the same concept with another text, built again: the page shows the new text and counts no change
-  `out.others = slots().length;
+  out.saved = {built: data.diagrams[0].built, source: data.diagrams[0].source, prose: data.prose[0], builtProse: data.built.prose[0], parts: [Object.keys(data), Object.keys(data.built)], comments: data.built.comments};`;
+const PAGE_BUILT_AGAIN = `out.others = slots().length;
   out.now = {prose: s.doc.prose[0], source: s.doc.diagrams[0].source, state: document.getElementById("state-text").textContent};
   // the editor of a piece of text: a tool and its pressed state, undo, the three layouts, the text that stays, the text that asks before it is dropped
   document.getElementById("mode-read").click();
@@ -109,9 +105,8 @@ const STEPS = [
   out.dropped = [s.doc.prose[0], next.querySelector(".md") === null];
   next.querySelector(".edit").click();
   next.querySelector("textarea").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
-  out.unchanged = next.querySelector(".md") === null;`,
-  // a page with no diagram: the first diagram, then Undo
-  `const gallery = document.getElementById("gallery");
+  out.unchanged = next.querySelector(".md") === null;`;
+const PAGE_WITHOUT_DIAGRAM = `const gallery = document.getElementById("gallery");
   out.atStart = gallery.open;
   document.querySelector("#gallery-list button:nth-child(2)").click(); // the first one is the blank sheet
   for (let i = 0; i < 200 && !s.ui.places.size; i++) await wait(50);
@@ -124,11 +119,9 @@ const STEPS = [
   out.left = {diagrams: s.doc.diagrams.length, gallery: gallery.open, mode: app.dataset.mode, sheet: document.querySelectorAll("#pic *").length, tiles: document.querySelectorAll("#film .tile:not(.add)").length};
   gallery.close();
   await wait(200);
-  out.closed = app.dataset.mode;`,
-  // the reader's page once more: its changes are there
-  `out.back = {prose: s.doc.prose[0], source: s.doc.diagrams[0].source, state: document.getElementById("state-text").textContent, list: [...document.querySelectorAll("#keep-list strong")].map((it) => it.textContent)};`,
-];
-// a block string whose closer has more text on its line, then another block string
+  out.closed = app.dataset.mode;`;
+const READER_COMES_BACK = `out.back = {prose: s.doc.prose[0], source: s.doc.diagrams[0].source, state: document.getElementById("state-text").textContent, list: [...document.querySelectorAll("#keep-list strong")].map((it) => it.textContent)};`;
+const STEPS = [READER_EDITS, PAGE_BUILT_AGAIN, PAGE_WITHOUT_DIAGRAM, READER_COMES_BACK];
 const BESIDE = "a.label: |md\n  # hi\n| {near: top-center}\nb.label: |md\n  x\n|\nc\n";
 const probe = (steps, address, next) => `<script type="module">
 const BESIDE = ${JSON.stringify(BESIDE)}, out = {errors: []}, wait = (ms) => new Promise((done) => setTimeout(done, ms)), slots = () => Object.keys(localStorage).filter((key) => key.startsWith("d2-studio:c:"));
@@ -145,7 +138,6 @@ await fetch(${JSON.stringify(address)}, {method: "POST", mode: "no-cors", body: 
 ${next ? `location.href = ${JSON.stringify(next)};` : ""}
 </script>`;
 
-/** Opens the pages one after the other in one Chrome and gives what their probes sent. */
 async function drive(make, all) {
   const dir = mkdtempSync(join(tmpdir(), "d2-studio-test-")), answers = [], state = {};
   const server = createServer((request, response) => {
@@ -197,8 +189,9 @@ test("the studio keeps only the reader's changes, and a page that is built again
   const answers = await drive((dir) => {
     // the name of a page is the name of its file: one name, three folders
     const pages = [concept("First."), concept("Second."), concept("None.", "")].map((text, n) => build(join(dir, String(n)), text));
-    pages.push(join(dir, "c.html")); // the reader's page in a second file: the same page to the browser
-    writeFileSync(pages[3], readFileSync(pages[0], "utf8"));
+    const copyOfReadersPage = join(dir, "c.html");
+    pages.push(copyOfReadersPage);
+    writeFileSync(copyOfReadersPage, readFileSync(pages[0], "utf8"));
     return pages;
   }, STEPS);
   const [reader, again, empty, back] = answers;
@@ -245,14 +238,10 @@ test("the studio keeps only the reader's changes, and a page that is built again
   assert.deepEqual(back.back, {prose: reader.saved.prose, source: reader.block, state: "Kept in this browser", list: ["1 diagram edited", "Text edited"]});
 });
 
-// ---------- the owner's remarks: a small check for each ----------
-// the helpers of every step: \`$\` finds one element, \`all\` finds them all, \`until\` waits for a condition
 const HELPERS = `const $ = (text) => document.querySelector(text), all = (text) => [...document.querySelectorAll(text)], until = async (ready) => { for (let i = 0; i < 100 && !ready(); i++) await wait(50); return ready(); };
   const key = (on, name, more = {}) => on.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true, ...more})), named = (text, scope = document) => [...scope.querySelectorAll("button")].find((button) => button.textContent.trim() === text);
   const it = s.doc.diagrams[0], inside = (box) => { const a = box.getBoundingClientRect(), b = $("#stage").getBoundingClientRect(); return [a.left >= b.left, a.top >= b.top, a.right <= b.right, a.bottom <= b.bottom, a.width > 0]; };`;
-const REMARKS = [
-  // 1. the history: undo, a new edit, the steps that left, and the press that brings them back
-  `${HELPERS}
+const SHEET_REMARKS = `${HELPERS}
   await s.act("one"); await s.act("two"); await s.act("three");
   out.steps = it.steps.map((step) => step.what);
   await s.undo(); await s.undo();
@@ -311,9 +300,8 @@ const REMARKS = [
   key(area(), "Escape");
   out.asked = [$("#writer").hidden, $("#writer .ask strong")?.textContent];
   named("Discard", $("#writer")).click();
-  out.discarded = [$("#writer").hidden, it.source.includes("Typed")];`,
-  // 3. the state of the page, and the page in a file: a stand-in takes the place of the file that the reader picks
-  `${HELPERS}
+  out.discarded = [$("#writer").hidden, it.source.includes("Typed")];`;
+const PAGE_REMARKS = `${HELPERS}
   out.clean = $("#state-text").textContent;
   await s.act("mine");
   out.kept = [$("#state-text").textContent, all("#keep-list li").map((row) => row.textContent)];
@@ -346,9 +334,8 @@ const REMARKS = [
   out.menu = [$("#export").role ?? $("#export").getAttribute("role"), all("#export [role=group]").length, all("#export .out").length, lefts.size, document.activeElement === items[0]];
   key(document.activeElement, "ArrowDown");
   out.down = document.activeElement !== items[0] && items.includes(document.activeElement);
-  $("#export").hidePopover();`,
-  // 6. a blank diagram; 7. a theme of the reader
-  `${HELPERS}
+  $("#export").hidePopover();`;
+const THEME_REMARKS = `${HELPERS}
   $("#film .tile.add").click();
   const blank = $("#gallery-list button");
   out.blank = [blank.classList.contains("blank"), blank.textContent.includes("Blank")];
@@ -380,9 +367,8 @@ const REMARKS = [
   out.custom = [it.source, it.steps.length, added.source, $("#own-themes [aria-pressed=true]")?.textContent, JSON.parse(localStorage.getItem("d2-studio:themes")).length];
   $('#themes [value="0"]').click();
   await until(() => !it.source.includes("theme-overrides"));
-  out.standard = it.source;`,
-  // 9. the notes: a name, a reply, a change in place, resolve, and the review
-  `${HELPERS}
+  out.standard = it.source;`;
+const NOTE_REMARKS = `${HELPERS}
   const write = (text) => { $("#note-text").value = text; $("#composer").requestSubmit(); }, tool = (id, name) => $('#note-list [data-id="' + id + '"] [data-do=' + name + ']'), field = () => $("#note-list .edit-note textarea");
   s.select("a");
   write("First");
@@ -408,8 +394,8 @@ const REMARKS = [
   const left = s.doc.comments.length;
   $("#toast button").click();
   out.deleted = [left, s.doc.comments.length];
-  out.fields = Object.keys(s.doc.comments[0]).sort();`,
-];
+  out.fields = Object.keys(s.doc.comments[0]).sort();`;
+const REMARKS = [SHEET_REMARKS, PAGE_REMARKS, THEME_REMARKS, NOTE_REMARKS];
 
 test("the owner's remarks hold", {skip}, async () => {
   const answers = await drive((dir) => REMARKS.map((_, n) => build(join(dir, String(n)), concept(`Page ${n}.`))), REMARKS);
@@ -471,7 +457,6 @@ test("the owner's remarks hold", {skip}, async () => {
   assert.deepEqual(notes.fields, ["at", "block", "by", "diagram", "id", "intents", "label", "replies", "text"]);
 });
 
-// ---------- the editors, with real keys: the D2 text, the Markdown card, and Vim in both ----------
 const BLOCKS = "one -> two\nthree -> four\nfive -> six\n", PROSE = "# Title\n\nFirst line.\n\n```go\nfunc main() {}\n```\n\n## One";
 const ON_PAGE = `globalThis.T = {errors: [], area: () => d2Studio.doc.diagrams[d2Studio.ui.n].editor.area, card: () => document.querySelector("#read .md"),
   /** What the test looks at: the text, the blocks on the sheet, the place in the history. */
@@ -491,7 +476,7 @@ test("the D2 text, the Markdown card, and Vim in both", {timeout: 90_000, skip},
     const built = build(join(dir, "one"), `${PROSE}\n\n\`\`\`d2\n${BLOCKS}\`\`\`\n\nEnd.\n`);
     page = await open(pathToFileURL(built).href, dir, STARTED, "1440,900");
     const {run, keys} = page;
-    const texts = () => run("T.now()"), focus = (at) => run(`T.area().focus(); T.area().setSelectionRange(${at}, ${at}); new Promise((done) => setTimeout(done, 30))`), mode = () => run('document.getElementById("vim-mode").textContent');
+    const texts = () => run("T.now()"), focus = (at) => run(`T.area().focus(); T.area().setSelectionRange(${at}, ${at}); new Promise((done) => setTimeout(done, 30))`), mode = () => run(`(({textContent: name, dataset}) => (name.toLowerCase().split(" ")[0] === dataset.mode ? name : "the color of another mode: " + dataset.mode))(document.getElementById("vim-mode"))`);
     await run(ON_PAGE);
 
     await t.test("typing draws the diagram, and undo and redo move along the history", async () => {
@@ -522,7 +507,6 @@ test("the D2 text, the Markdown card, and Vim in both", {timeout: 90_000, skip},
       assert.deepEqual(await texts(), [BLOCKS, true, 0, 3], "u goes back in the history of the studio");
       await keys("<C-r>u");
       assert.deepEqual(await texts(), [BLOCKS, true, 0, 3]);
-      // b: a block; c: a note; i: the gallery; f, m, +, [: the sheet; Esc: the selection
       await focus(0);
       await run('d2Studio.select("one"); T.area().focus()');
       await keys("<Esc>bfmc<Esc>[]0+-?<CR><Esc><Esc>");
@@ -540,7 +524,7 @@ test("the D2 text, the Markdown card, and Vim in both", {timeout: 90_000, skip},
       await focus(0);
       await keys("jyy");
     });
-    await t.test("Vim in the Markdown card: one register for the page, and no way out by accident", async () => {
+    await t.test("Vim in the Markdown card: one register for the page, the tools of the bar in Normal mode, and no way out by accident", async () => {
       const card = () => run('[Boolean(T.card()), T.card()?.querySelector(".ask strong")?.textContent ?? null, T.card()?.querySelector(".mode").textContent ?? null]'), prose = () => run("d2Studio.doc.prose[0]");
       const edit = async () => { await run('document.querySelector("#read .prose .edit").click()'); await pause(100); };
       await run('document.getElementById("mode-read").click()');
@@ -555,7 +539,6 @@ test("the D2 text, the Markdown card, and Vim in both", {timeout: 90_000, skip},
       await keys("<Tab>");
       assert.equal(await run("T.card().contains(document.activeElement)"), true);
       await run('T.card().querySelector("textarea").focus()');
-      // a tool of the bar works in Normal mode too
       await run('T.card().querySelector("textarea").setSelectionRange(8, 11)');
       await run('T.card().querySelector(".tools [value=bold]").click()');
       assert.equal(await run('T.card().querySelector("textarea").value.split("\\n")[1]'), "**one** -> two");
@@ -608,7 +591,8 @@ test("the D2 text, the Markdown card, and Vim in both", {timeout: 90_000, skip},
       await pause(400);
     });
     await t.test("the card of a block: code keeps its indentation under its colors, Markdown has the editor of the page, and the field grows to a scroll", async () => {
-      await run('document.getElementById("vim").click()'); // plain keys
+      const turnVimOff = 'document.getElementById("vim").click()';
+      await run(turnVimOff);
       const field = () => run('(() => { const area = d2Studio.ui.writer.area; return [area.value, document.getElementById("writer").offsetHeight, area.scrollHeight > area.clientHeight + 2]; })()');
       await run(`document.querySelector('#pic [data-block="three"]').dispatchEvent(new MouseEvent("dblclick", {bubbles: true})); new Promise((done) => setTimeout(done, 200))`);
       await run('document.querySelector("#writer-kind [value=code]").click(); Object.assign(document.getElementById("writer-lang"), {value: "go"}).onchange(); document.getElementById("writer-text").select()');
@@ -655,7 +639,6 @@ test("the D2 text, the Markdown card, and Vim in both", {timeout: 90_000, skip},
   }
 });
 
-// ---------- the findings of the two reviews: one probe for each, with real keys ----------
 const TWO = concept("Two diagrams.", `## One\n\n\`\`\`d2\n${D2}\`\`\`\n\n## Two\n\n\`\`\`d2\nc -> d\n\`\`\`\n\n`);
 const TOOLS_ON_PAGE = `globalThis.G = {errors: [], wait: (ms) => new Promise((done) => setTimeout(done, ms)), $: (text) => document.querySelector(text), all: (text) => [...document.querySelectorAll(text)],
   async until(ready) { for (let i = 0; i < 100 && !ready(); i++) await G.wait(50); return Boolean(ready()); },
@@ -674,10 +657,10 @@ test("the findings of the reviews stay fixed", {timeout: 180_000, skip}, async (
     const [full, bare] = [["full", TWO], ["bare", "# Title\n\nOnly text.\n"]].map(([name, text]) => pathToFileURL(build(join(dir, name), text)).href), READY = "globalThis.d2Studio && document.querySelector('#gallery[open], #pic [data-block]')";
     page = await open(full, dir, READY, "1440,900");
     const {run, keys} = page;
-    /** The page again, as a reload opens it. The question of the browser about a draft would wait for an answer that no one gives here. */
     await page.send("Page.enable");
-    await page.send("Page.addScriptToEvaluateOnNewDocument", {source: 'addEventListener("beforeunload", (event) => { if (globalThis.quiet) event.stopImmediatePropagation(); })'}); // before the listener of the studio
-    const reload = async (to = full) => { await run("globalThis.quiet = true"); await page.go(to); await run(TOOLS_ON_PAGE); };
+    const stopDraftQuestionBeforeStudioListener = 'addEventListener("beforeunload", (event) => { if (globalThis.nobodyAnswersDraftQuestion) event.stopImmediatePropagation(); })';
+    await page.send("Page.addScriptToEvaluateOnNewDocument", {source: stopDraftQuestionBeforeStudioListener});
+    const reload = async (to = full) => { await run("globalThis.nobodyAnswersDraftQuestion = true"); await page.go(to); await run(TOOLS_ON_PAGE); };
     const probe = (name, body, to) => t.test(name, {timeout: 30_000}, async () => { await page.send("Emulation.clearDeviceMetricsOverride"); await run("localStorage.clear()"); await reload(to); await body(); assert.deepEqual(await run("G.errors"), []); });
     await reload();
 
@@ -728,7 +711,7 @@ test("the findings of the reviews stay fixed", {timeout: 180_000, skip}, async (
     });
     await probe("5. a tab leaves the changes that another tab kept later", async () => {
       await run('d2Studio.act("mine")');
-      await run('localStorage.setItem(G.slots()[0], G.other = localStorage.getItem(G.slots()[0]).replace("mine", "theirs"))'); // as the other tab does it
+      await run('localStorage.setItem(G.slots()[0], G.other = localStorage.getItem(G.slots()[0]).replace("mine", "theirs"))');
       const theirs = () => run("localStorage.getItem(G.slots()[0]) === G.other");
       await run('d2Studio.act("more")');
       assert.deepEqual([await theirs(), await run("G.state()")], [true, "Not kept"], "and this tab does not say that its own are kept");
@@ -737,9 +720,8 @@ test("the findings of the reviews stay fixed", {timeout: 180_000, skip}, async (
       await run('(async () => { await d2Studio.act("saved"); await d2Studio.saveTo(G.file("a.html"), true); })()');
       assert.equal(await theirs(), true);
     });
-    await probe("6. the changes of another copy leave this browser only after a question", async () => {
-      // a text that is no page is not offered
-      await run('localStorage.setItem("d2-studio:c:other", JSON.stringify({prose: ["# T\\n", "\\n"], diagrams: [{key: "T", source: "other"}], comments: []})); localStorage.setItem("d2-studio:c:odd", "{}")');
+    await probe("6. the changes of another copy leave this browser only after a question, and a text that is no page is not offered", async () => {
+      await run('localStorage.setItem("d2-studio:c:other", JSON.stringify({prose: ["# T\\n", "\\n"], diagrams: [{key: "T", source: "other"}], comments: [], at: 1})); localStorage.setItem("d2-studio:c:odd", "{}")');
       await reload();
       assert.match(await run("G.toast()"), /another copy or build of this page/);
       await run('G.$("#toast button").click(); G.wait(100)');
@@ -766,9 +748,9 @@ test("the findings of the reviews stay fixed", {timeout: 180_000, skip}, async (
       assert.equal(await run("G.one().source"), 'a -> b\nfresh\nfresh.label: "Typed"\n');
     });
     await probe("9. a review of a page whose settings alone changed says what changed", async () => {
-      await run('(async () => { await d2Studio.useTheme({base: 0, colors: {B1: "#C0392B"}}); await d2Studio.setView({sketch: true, "layout-engine": "elk"}); })()');
+      await run('(async () => { await d2Studio.useTheme({base: 0, colors: {B1: "#C0392B"}}); await d2Studio.setView({sketch: true}); })()');
       const review = await run("d2Studio.reviewNow()");
-      for (const part of ["## One", 'B1: "#C0392B"', "sketch: true", "layout-engine: elk"]) assert.ok(review.includes(part), part);
+      for (const part of ["## One", 'B1: "#C0392B"', "sketch: true"]) assert.ok(review.includes(part), part);
     });
     await probe("10. a new diagram that is undone takes its notes with it, and leaves the text that was typed meanwhile", async () => {
       await run('document.querySelector(".tile.add").click(); G.$("#gallery-list button").click(); G.until(() => d2Studio.doc.diagrams.length === 3)');
@@ -853,7 +835,6 @@ test("the findings of the reviews stay fixed", {timeout: 180_000, skip}, async (
       await run('G.$("#read .md .vim").click(); G.$("#read .md .view").focus()');
       await keys("<Esc>");
       assert.equal(await text(), null, "without Vim, Esc leaves");
-      // the card of a block has the same rule
       await run('(async () => { G.$("#mode-studio").click(); await G.wait(400); G.$("#vim").click(); await G.card("a"); G.$("#writer-kind [value=md]").click(); G.$("#writer-cancel").focus(); })()');
       await keys("<Esc>");
       assert.equal(await run('G.$("#writer").hidden'), false);
@@ -873,22 +854,17 @@ test("the findings of the reviews stay fixed", {timeout: 180_000, skip}, async (
 
 // ¦ is the cursor, «…» the selection. The text logic of the Markdown editor touches no page, so it runs here without Chrome.
 const EDITS = [
-  // inline marks: on, off again, the word at the cursor, a sample to type over
   ["bold", "a «word» b", "a **«word»** b"], ["bold", "a **«word»** b", "a «word» b"], ["bold", "a «**word**» b", "a «word» b"], ["bold", "сло¦во", "**сло¦во**"], ["bold", "**сло¦во**", "сло¦во"], ["bold", "a ¦ b", "a **«bold»** b"],
   ["bold", "a **foo**¦ b", "a **foo¦** b"], ["bold", "«a **b** c»", "**«a b c»**"], ["bold", "**a «b** c»", "**«a b c»**"], ["bold", "`a «b» c`", "**«`a b c`»**"], ["bold", "«one\n\n- two\n- three»", "**«one**\n\n- **two**\n- **three»**"],
   ["italic", "***a¦b***", "**a¦b**"], ["strike", "~~a¦~~", "a¦"], ["code", "«a`b»", "`` «a`b» ``"], ["code", "`` a`¦b ``", "a`¦b"],
   ["link", "see «this page» ok", "see [this page](«https://») ok"], ["link", "see [this¦ page](https://a.b) ok", "see this¦ page ok"], ["link", "go https://a.b¦/c now", "go [«link»](https://a.b/c) now"],
   ["paste", "see «this» ok", "see [this](https://x.y/z)¦ ok"], ["paste", "see [«this»](u) ok", null],
-  // lines: one kind takes the place of another, numbers go on
   ["h1", "te¦xt", "# te¦xt"], ["h2", "# te¦xt", "## te¦xt"], ["h2", "## te¦xt", "te¦xt"], ["h3", "- te¦xt", "### te¦xt"], ["list", "«a\nb\n\nc»", "- «a\n- b\n\n- c»"], ["list", "- «a\n- b»", "«a\nb»"], ["tasks", "- a¦", "- [ ] a¦"], ["list", "- [x] a¦", "- a¦"],
   ["numbered", "«a\n  b\nc»", "1. «a\n  1. b\n2. c»"], ["numbered", "1. x\n2. y\nz¦", "1. x\n2. y\n3. z¦"], ["quote", "«a\n\nb»", "> «a\n>\n> b»"], ["quote", "> > a¦", "> a¦"], ["list", "> a¦", "> - a¦"],
-  // blocks
   ["block", "¦", "```go\n¦\n```"], ["block", "a\n«b\nc»\nd", "a\n```go\n«b\nc»\n```\nd"], ["block", "a\n```go\nx\ny¦\n```\nb", "a\nx\ny¦\nb"], ["block", "«a\n```\nb\n```»", "````go\n«a\n```\nb\n```»\n````"],
   ["table", "a¦\nb\n\nc", "a\nb\n\n| «Column 1» | Column 2 |\n| -------- | -------- |\n|          |          |\n\nc"], ["divider", "a¦\n\nb", "a\n\n---\n\n¦b"], ["divider", "a\n\n--¦-\n\nb", "a\n\n¦b"],
-  // Enter goes on with an item, and leaves on an empty one with a line between; a list in a code block is code
   ["enter", "- a¦", "- a\n- ¦"], ["enter", "- ¦a", "- \n- ¦a"], ["enter", "9. a¦", "9. a\n10. ¦"], ["enter", "- [x] a¦", "- [x] a\n- [ ] ¦"], ["enter", "> - a¦", "> - a\n> - ¦"], ["enter", "- a\n- ¦", "- a\n\n¦"], ["enter", "- a\n  - b\n  - ¦", "- a\n  - b\n- ¦"], ["enter", "> a\n> ¦", "> a\n\n¦"],
   ["enter", "plain¦", null], ["enter", "```yaml\n- a¦\n```", null],
-  // Tab puts an item under the one above, with what stands under it
   ["tab", "- a\n- b¦\n  - c", "- a\n  - b¦\n    - c"], ["tab", "1. a\n2. b¦\n3. c", "1. a\n   1. b¦\n3. c"], ["tab", "- a\n  - b¦", "- a\n  - b¦"], ["tab", "plain¦", null], ["back", "1. a\n   1. b¦", "1. a\n2. b¦"], ["back", "- a¦", null],
 ];
 const STANDS = [["**a¦b**", "text bold"], ["**ab**¦", "text"], ["# *a **b¦***", "h1 bold italic"], ["> - [ ] ~~a¦~~", "tasks quote strike"], ["«- a\n- b»", "list"], ["«- a\n1. b»", ""], ["a **b\nc¦ d**", "text bold"], ["[a](b¦)", "text link"], ["`a¦`", "text code"], ["```go\n**a¦**\n```", "block go"], ["a\n\n--¦-", "divider"]];
