@@ -9,17 +9,13 @@ import {skillUrl} from "./skill-path.mjs";
 const {findChrome} = await import(skillUrl("scripts/lib/chrome.mjs"));
 
 export const chrome = findChrome();
-/** Whether Chrome starts here: a sandbox lets it be found and stops it. */
 function starts() {
   const folder = mkdtempSync(join(tmpdir(), "d2-chrome-test-"));
   try { return spawnSync(chrome, ["--headless=new", "--disable-gpu", "--no-first-run", `--user-data-dir=${folder}`, "--dump-dom", "data:text/html,<p>up"], {encoding: "utf8", timeout: 30_000, killSignal: "SIGKILL"}).stdout?.includes("<p>up"); } finally { rmSync(folder, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
 }
 const REQUIRED = (process.env.D2_WORKBENCH_BROWSER ?? (process.env.CI ? "required" : "optional")) === "required";
-/** Why Chrome does not run here, or false. */
 export const missing = !chrome ? "no Chrome found; set CHROME_BIN to its path" : starts() ? false : "Chrome does not start here, as in a sandbox";
-/** The `skip` of a test that needs Chrome: false, or the reason. */
 export const skip = REQUIRED ? false : missing;
-/** The address and the text of a file of the skill's page: a module of assets/, or `vendor/<library>/<file>`. */
 export const fileOf = (file) => new URL(skillUrl(`${file.startsWith("vendor/") ? "scripts/_" : "assets/"}${file}`));
 export const own = (file) => readFileSync(fileOf(file), "utf8");
 const NAMED = {Esc: ["Escape", 27], CR: ["Enter", 13, "\r"], Tab: ["Tab", 9], BS: ["Backspace", 8], Del: ["Delete", 46], Left: ["ArrowLeft", 37], Down: ["ArrowDown", 40]};

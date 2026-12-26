@@ -14,13 +14,10 @@ const concept = await import(skillUrl("scripts/lib/concept.mjs"));
 const COMMAND = join(SKILL, "scripts/workbench.mjs");
 const run = (...args) => { const {status, stdout, stderr} = spawnSync(process.execPath, [COMMAND, ...args], {encoding: "utf8", timeout: 60_000}); return {status, out: stdout + stderr}; };
 const done = (...args) => { const {status, out} = run(...args); assert.equal(status, 0, out); return out; };
-const SET = "vars: {d2-config: {layout-engine: dagre; theme: 0}}\n", GOOD = `${SET}a: Alpha\nb: Beta\na -> b: go\n`, LONG = `${SET}a: Alpha\nlayers: {\n  ${"x".repeat(260)}: {\n    c: Gamma\n  }\n}\n`;
+const SET = "vars: {d2-config: {layout-engine: tala; theme: 0}}\n", GOOD = `${SET}a: Alpha\nb: Beta\na -> b: go\n`, LONG = `${SET}a: Alpha\nlayers: {\n  ${"x".repeat(260)}: {\n    c: Gamma\n  }\n}\n`;
 const mdOf = (text) => `# Title\n\nWords.\n\n\`\`\`d2\n${text}\`\`\`\n`;
-/** Runs `work` in a folder of its own; `write(name, text)` gives the path of a new file there. */
 const inFolder = async (work) => { const dir = mkdtempSync(join(tmpdir(), "d2-review4-test-")); try { return await work(dir, (name, text) => { const path = join(dir, name); writeFileSync(path, text); return path; }); } finally { rmSync(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); } };
-/** Every path below a folder, with the text of each file: {path: text, or null for a folder}. */
 const tree = (dir) => Object.fromEntries(readdirSync(dir, {recursive: true}).sort().map((name) => [name, statSync(join(dir, name)).isDirectory() ? null : readFileSync(join(dir, name), "latin1")]));
-/** Runs a command that has to fail with `code` and leave `dir` as it was. Gives what it said. */
 const fails = (dir, code, ...args) => {
   const before = tree(dir), {status, out} = run(...args), after = tree(dir), said = `${args.join(" ").slice(0, 300)}: ${out.slice(0, 600)}`;
   assert.equal(status, code, said);
@@ -43,15 +40,15 @@ test("a command refuses an option that it does not take, and writes nothing", {t
 
 test("-o cannot name a file that --artifact writes", () => inFolder((dir, write) => {
   const file = write("c.md", mdOf(GOOD)), site = join(dir, "site"), refused = (out, artifact = site) => assert.match(fails(dir, 2, "build", file, "-o", out, "--artifact", artifact), /-o .*--artifact/);
-  // the folder is not there yet; many systems do not tell the case of a name apart
-  for (const name of ["index.html", "d2.js", "INDEX.html"]) refused(join(site, name));
+  const indexWhereCaseIsIgnored = "INDEX.html", beforeFolderExists = ["index.html", "d2.js", indexWhereCaseIsIgnored];
+  for (const name of beforeFolderExists) refused(join(site, name));
   refused(site);
   mkdirSync(join(dir, "real"));
   symlinkSync(join(dir, "real"), join(dir, "link"), "junction");
   refused(join(dir, "link", "deep", "index.html"), join(dir, "real", "deep"));
   done("build", file, "-o", join(dir, "c.html"), "--artifact", site);
   for (const name of ["index.html", "d2.js"]) refused(join(site, name));
-  done("build", file, "-o", join(site, "page.html"), "--artifact", site); // a page beside the parts takes the place of none
+  done("build", file, "-o", join(site, "page.html"), "--artifact", site);
 }));
 
 test("export that cannot write one of its files leaves none, and keeps those of an earlier run", () => inFolder((dir, write) => {
@@ -79,13 +76,12 @@ test("build that cannot write a part leaves no page, and keeps the folder of an 
 
 test("unpack that cannot write the comments leaves no Markdown", () => inFolder((dir, write) => {
   done("build", write("c.md", mdOf(GOOD)));
-  // the name of the Markdown file fits, and the longer one of its comments does not
-  fails(dir, 1, "unpack", join(dir, "c.html"), "-o", join(dir, "new", `${"x".repeat(245)}.md`));
+  const tooLongOnlyForItsComments = "x".repeat(245);
+  fails(dir, 1, "unpack", join(dir, "c.html"), "-o", join(dir, "new", `${tooLongOnlyForItsComments}.md`));
 }));
 
 test("writeAll gives back what it replaced when a later file cannot take its place", () => inFolder((dir, write) => {
   const old = write("old.txt", "old"), before = tree(dir);
-  // the last file makes a folder where the one before it goes
   assert.throws(() => concept.writeAll([[old, "new"], [join(dir, "a", "made.txt"), "made"], [join(dir, "x"), "1"], [join(dir, "x", "y"), "2"]]), (error) => Boolean(error.code));
   assert.deepEqual(tree(dir), before);
   concept.writeAll([[old, "new"], [join(dir, "a", "made.txt"), "made"]]);

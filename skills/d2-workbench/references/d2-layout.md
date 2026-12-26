@@ -19,11 +19,10 @@
 | a table, lanes, a timeline, layers, a flow that you can sketch on squared paper, or questions of which two lead to the same option | a grid map: you draw the picture as text, and D2 only sizes the cells |
 | a ring or a hub | `layout: cycle` |
 | messages between actors | `layout: sequence` |
-| a decision tree where each option has one way in, parallel branches, an argument | `layout: hierarchical` |
-| a tree of terms, causes with at most three levels | `layout-engine: elk`. It keeps the levels and the order of the branches |
-| containers with connections that cross them | `layout-engine: tala` with a `direction` |
+| a decision tree where each option has one way in, a tree of terms, parallel branches, an argument | `layout: hierarchical` |
+| containers with connections that cross them, causes with at most three levels | a `direction`, and no `layout` |
 
-`layout-engine: tala` fits every row but the ELK one: `cycle` and `hierarchical`, also inside one container, stop with an error under another engine, and ELK and dagre ignore `near: other_block` without a word. `dagre` is left for a simple one-way flow. TALA may draw a flow that has an arrow back from top to bottom, also under `direction: right`: when the first look shows another direction than the one you wrote, take `dagre` or `elk` and look again. Where the settings stand is in [d2-language.md](d2-language.md#the-settings-block).
+TALA may draw a flow that has an arrow back from top to bottom, also under `direction: right`: when the first look shows another direction than the one you wrote, add `layout: hierarchical` and look again. Where the settings stand is in [d2-language.md](d2-language.md#the-settings-block).
 
 ## The grid map
 
@@ -52,7 +51,7 @@ check -> refuse: no {style.stroke-dash: 4}
 
 ## Fold a long strip
 
-A line of blocks, with a label on each arrow, opens on the page with labels that shrink as the line grows. With `elk` and `dagre` in both directions, and with `tala` downward, the labels are small early: at best, with twelve short blocks they are about half their size, below 9 px, and `build` warns. `tala` with `direction: right` keeps them larger: twelve blocks of one word stay just above 9 px, and twelve with longer names do not. Blocks of one word have larger labels to the right, and blocks with long names downward, but each further block shrinks both. On a map with two rows the same labels have their full size. So take the first remedy that fits:
+A line of blocks, with a label on each arrow, opens on the page with labels that shrink as the line grows. Downward, the labels are small early: with twelve short blocks they are about half their size, below 9 px, and `build` warns. `direction: right` keeps them larger: twelve blocks of one word stay just above 9 px, and twelve with longer names do not. Blocks of one word have larger labels to the right, and blocks with long names downward, but each further block shrinks both. On a map with two rows the same labels have their full size. So take the first remedy that fits:
 
 1. Merge steps that the reader does not tell apart, until five or fewer stand on the main path.
 2. Put the path on a grid map with two rows. The second row runs back, so that each arrow joins two neighbors:
@@ -135,9 +134,9 @@ The other marks are `box`, `underline`, `brace`, `cross`, `highlight`, `arrow`, 
 
 ## What the page adds to D2
 
-- The page and the commands draw with a margin of 24 (`pad: 24`), where D2 alone takes 100, and with `tala` when a text names no engine, where D2 alone takes `dagre`, and `tala` only for a diagram with `layout: cycle`, `hierarchical`, or `orthogonal`. So a block that you paste into another tool of the same D2 version gives the same picture with a wider margin. To pin the margin, write `pad` into `d2-config`.
+- The page and the commands draw with a margin of 24 (`pad: 24`), where D2 alone takes 100. So a block that you paste into another tool of the same D2 version gives the same picture with a wider margin. To pin the margin, write `pad` into `d2-config`.
 - A picture as the icon of a block comes from a web or file address, and the page works without a network. So the build takes only the icons of D2's own sheet that this skill holds, `icon: https://icons.d2lang.com/dev%2Fpostgresql.svg`: it puts a copy of each used icon into the page and into every exported picture, and the address stays in the text. `workbench.mjs icons <word>` lists the addresses; never guess an address. The build refuses every other web or file address. It accepts a `data:` address, and the `icon` of a port or of a moving connection, which is no picture.
-- D2 does not wrap a label. Break it with `\n` in a quoted string. It does not wrap a paragraph of a Markdown block either, and a new line in the text of the paragraph changes nothing: write short paragraphs or a list.
+- D2 does not wrap a label. Break it with `\n` in a quoted string. It wraps the paragraphs of a Markdown block only at a `width` of the block, `note: |md … | {width: 300}`. Without one, a paragraph is one long line, and a new line in its text changes nothing.
 - Each board of `layers`, `scenarios`, and `steps` has a tab on the page and a picture from `look`. `link: layers.name` also puts a link icon on the block, which opens that board.
 
 ## Checklist for the first look

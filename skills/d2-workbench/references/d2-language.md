@@ -1,4 +1,4 @@
-# D2 guide (D2 v0.12.0)
+# D2 guide (D2 v0.12.1)
 
 The syntax of the D2 version inside the page. What you remember from another version may no longer compile. How to choose a layout is in [d2-layout.md](d2-layout.md), and which construct fits a thought is in [forms.md](forms.md).
 
@@ -38,20 +38,18 @@ shop -> bank: pays
 
 | Key | Value |
 | --- | --- |
-| `layout-engine` | `tala`, `elk`, or `dagre`. Without it, D2 takes `dagre`, and the studio and the commands of this skill take `tala`. A diagram with `layout: cycle`, `hierarchical`, or `orthogonal`, also in one container or board, is the exception: D2 takes `tala` for it, and it stops with an error under `elk` or `dagre` |
+| `layout-engine` | `tala`. Always write it: `build` refuses a diagram without it or with an unknown name, and draws `elk` and `dagre` with TALA and a warning |
 | `theme` | the number or the quoted name of a [theme](#themes). An unknown one is an error |
 | `sketch` | `true` draws by hand |
 | `direction` | `right`, `down`, `left`, or `up`. It stands outside `vars`, because each container can have its own. Leave it out when a grid, a cycle, or a sequence places the blocks |
 
 These keys work too, each in the same place: `dark-theme` (a second theme for a reader with a dark system), `theme-overrides` and `dark-theme-overrides` (single colors, such as `{N7: "#ffffff"}`), `pad`, `center`, `scale`, `title`, `description`, and the `animate-` keys of [animation.md](animation.md). Leave `title` and `description` out: each one makes the whole picture one image for a screen reader, and the blocks inside disappear from it. A key that D2 does not know is an error.
 
-`theme-id` and `dark-theme-id` are the old names of `theme` and `dark-theme`. D2 0.12.0 still reads them with a warning, and D2 1.0 will not.
-
 The snippets below are fragments: put each one under a settings block.
 
 ## Names and declarations
 
-1. **Declare every block first, then connect.** A block is declared when its name comes last in a key outside a connection: `db`, `db: Database`, or `core.db: Database` for the `db`. A connection, a style line, or `db.shape: cylinder` also creates a block, and `build` refuses a block that exists only this way.
+1. **Declare every block first, then connect.** A block is declared when its name comes last in a key outside a connection: `db`, `db: Database`, `[db; cache]`, or `core.db: Database` for the `db`. A connection, a style line, or `db.shape: cylinder` also creates a block, and `build` refuses a block that exists only this way.
 2. A name is a plain word of letters, digits, `_`, and `-`. The visible text is the label, in quotes when it holds punctuation.
 3. Outside its container, a block has its full path: `cluster.web`. Inside, `_` is the parent.
 4. A name that is a [reserved word](#reserved-words) needs quotes everywhere.
@@ -91,6 +89,7 @@ client -- vpc.cache
 - `->`, `<-`, `<->`, and `--` are the four connections. The label comes after the colon, and `a -> b -> c` is a chain.
 - The same connection twice is two connections. To change one, use its [index](#the-index-of-a-connection).
 - `x: null` deletes a block with its connections, and `(a -> b)[0]: null` deletes a connection.
+- A list in brackets, separated by `;`, stands for each of its names: `[web; mobile]: {shape: person}` declares two blocks, `[web; mobile] -> api -> [orders; stock]` draws four connections, and `[a; b]: null` deletes two blocks. The label and the style go to each one. A list in a connection declares nothing, and inside a container it has a line of its own: `core: {[api; db]}`.
 - An arrowhead can have a shape and a label of its own: `{source-arrowhead: "1"; target-arrowhead: "*" {shape: diamond; style.filled: false}}`. The label shows on every end. The shape shows only on an end that has an arrow: `<-` or `<->` for the source end.
 
 ## Ports
@@ -237,17 +236,15 @@ client -> api: request
 
 | Keyword | Options |
 | --- | --- |
-| `layout: hierarchical` | ranks, with TALA |
-| `layout: orthogonal` | the regular placement of TALA |
+| `layout: hierarchical` | ranks |
+| `layout: orthogonal` | the regular placement |
 | `layout: grid {…}` | `columns` or `rows`; `widths: fit 2 1` and `heights: equal`; `gap`, `padding`; `flow: column` fills each column first; `map` names each cell, see [d2-layout.md](d2-layout.md#the-grid-map) |
 | `layout: cycle {…}` | a ring in the order of the clock; `start: top` fixes the first block, `center: hub` puts one block in the middle |
 | `layout: sequence {…}` | messages in time |
 
 `padding` of a grid works only inside a container: at the top level D2 stops with an error, and the space around the whole diagram is `pad` in `d2-config`.
 
-`hierarchical`, `orthogonal`, and `cycle` need `layout-engine: tala`: another engine in the settings stops with an error, also when the keyword stands inside one container.
-
-`near: top-center` puts a block of the top level at an edge of the picture, and `near: other_block` puts it beside a block. The second form works only with TALA: ELK and dagre ignore it without a word. A title inside the picture is seldom needed, because the page has a heading: `title: "Checkout" {shape: text; near: top-center; style.font-size: 28}`.
+`near: top-center` puts a block of the top level at an edge of the picture, and `near: other_block` puts it beside a block. A title inside the picture is seldom needed, because the page has a heading: `title: "Checkout" {shape: text; near: top-center; style.font-size: 28}`.
 
 ## Sequences
 
@@ -476,7 +473,7 @@ An arrow brings its two ends into the legend, and the opacity of 0 takes them ou
 | `a: "${price}"` for the text itself | `${price}` takes a variable. A plain `$`, as in `"costs $5"`, stays. | `a: '${price}'` |
 | `a: read; write` | `;` ends a statement: two blocks. | `a: "read; write"` |
 | `Repo<Order>` as a name | `<` starts a connection. In a label it works. | `"Repo<Order>"` |
-| `[a; b] -> c` | Two blocks with the names `[a` and `b]`: this version has no list of blocks. | `a -> c; b -> c` |
+| `p.[a; b]`, `[a, b]`, `[a]` | Blocks with a bracket in the name: a list starts its key, and `;` or a new line separates its names. | `p: {[a; b]}`, `[a; b]`, `a` |
 | `direction: LR`, `shape: database`, `fill: red` | An error. | `direction: right`, `shape: cylinder`, `style.fill: red` |
 | `color: white` in a block | A child block with the name `color`. | `style.font-color: white` |
 | `// note`, `subgraph x {}` | A block with that name. | `# note`, `x: {}` |
@@ -518,4 +515,4 @@ arrow, box, cf-many, cf-many-required, cf-one, cf-one-required, circle, cross, d
 - Dark: 200 Dark Mauve, 201 Dark Flagship Terrastruct.
 
 ### Reserved words
-3d, animated, annotation, bold, border-radius, class, classes, constraint, direction, double-border, elk-layer-constraint, fill, fill-pattern, filled, font, font-color, font-size, grid-columns, grid-gap, grid-map, grid-rows, height, horizontal-gap, icon, italic, label, layers, layout, left, link, multiple, near, opacity, scenarios, shadow, shape, source-arrowhead, steps, stroke, stroke-dash, stroke-width, style, target-arrowhead, text-transform, tooltip, top, underline, vars, vertical-gap, width. Inside a container, `layers`, `scenarios`, and `steps` need no quotes.
+3d, animated, annotation, bold, border-radius, class, classes, constraint, direction, double-border, fill, fill-pattern, filled, font, font-color, font-size, height, horizontal-gap, icon, italic, label, layers, layout, left, link, multiple, near, opacity, scenarios, shadow, shape, source-arrowhead, steps, stroke, stroke-dash, stroke-width, style, target-arrowhead, text-transform, tooltip, top, underline, vars, vertical-gap, width. Inside a container, `layers`, `scenarios`, and `steps` need no quotes.

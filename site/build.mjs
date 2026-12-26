@@ -10,8 +10,8 @@ const stop = (message) => { console.error(`${index}: ${message}`); process.exit(
 const upper = (text) => text[0].toUpperCase() + text.slice(1);
 
 const text = readFileSync(index, "utf8"), forms = readFileSync(join(skill, "references/forms.md"), "utf8");
-// a row of forms.md: | sentence | construct | [name](../examples/name.d2) |
-const sentences = new Map([...forms.matchAll(/^\| ([^|]+?) \| .+ \| \[[^\]]+\]\(\.\.\/examples\/([\w-]+)\.d2\) \|$/gm)].map(([, sentence, name]) => [name, sentence]));
+const FORMS_ROW = /^\| ([^|]+?) \| .+ \| \[[^\]]+\]\(\.\.\/examples\/([\w-]+)\.d2\) \|$/gm;
+const sentences = new Map([...forms.matchAll(FORMS_ROW)].map(([, sentence, name]) => [name, sentence]));
 const markers = text.match(MARKER)?.length ?? 0;
 if (markers !== 1) stop(`it needs one line "<!-- examples: a, b -->", and it has ${markers}`);
 const markdown = text.replace(MARKER, (_, names) => names.split(",").map((it) => it.trim()).map((name) => {

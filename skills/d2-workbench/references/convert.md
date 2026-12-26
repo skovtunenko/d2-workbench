@@ -238,7 +238,7 @@ clinic.desk -> clinic.file: updates {style.stroke-dash: 4}
 
 The text stays, and only these parts change:
 
-1. Add [the settings block](d2-language.md#the-settings-block), or complete it. The diagram's own engine and theme win over the defaults of this skill. Where the file names no theme, write `theme: 0`. Where it names no engine, write the engine that D2 takes by itself, so the picture stays as the user knows it: `tala` when the diagram, a container, or a board has `layout: cycle`, `layout: hierarchical`, or `layout: orthogonal`, else `dagre`. `check` proposes `tala` for every diagram, because it is the default for a new one: do not paste it where `dagre` is right.
+1. Add [the settings block](d2-language.md#the-settings-block), or complete it. The diagram's own theme wins over the default of this skill. Where the file names no theme, write `theme: 0`. Where it does not name `tala`, write `layout-engine: tala` and tell the user that the blocks may stand in other places than before.
 2. Declare each block that `check` names: [Names and declarations](d2-language.md#names-and-declarations).
 3. Put the text of each import (`...@brand`, `x: @file`) into the diagram: a diagram on a page has no files beside it. Without the file, ask for it.
 4. Keep an `icon` whose address `check` accepts: one of D2's own sheet that `workbench.mjs icons <word>` lists. Remove each other `icon` that has an address, and turn a `shape: image` without an accepted icon into a plain block.
@@ -246,11 +246,12 @@ The text stays, and only these parts change:
 
 | Old | Now | The engine says |
 | --- | --- | --- |
-| an old name of a settings key | the name in [the settings block](d2-language.md#the-settings-block) | a warning |
+| `layout-engine: elk`, `layout-engine: dagre` | `layout-engine: tala` | nothing; `build` draws the diagram with TALA and gives a warning |
+| `theme-id`, `dark-theme-id` | `theme`, `dark-theme` | a warning |
 | `shape: sequence_diagram`, `shape: sequence-diagram` | `layout: sequence`, and `shape: edge-group` in each group of messages | a warning |
 | a group of messages without `shape: edge-group`, in a `layout: sequence` | the same line inside the group | nothing: the group turns into one more actor |
-| `shape: hierarchy` | with `tala`, `layout: hierarchical`; with `dagre` or `elk`, remove the line, which does nothing there | a warning |
-| `grid-columns: 3`, `grid-gap: 8` | `layout: grid {columns: 3; gap: 8}` | nothing: both work |
+| `shape: hierarchy` | `layout: hierarchical` | a warning |
+| `grid-columns: 3`, `grid-gap: 8` | `layout: grid {columns: 3; gap: 8}`, or a [grid map](d2-layout.md#the-grid-map) when the blocks change places | nothing |
 | `sql_table`, `primary_key`, `foreign_key` | `sql-table`, `primary-key`, `foreign-key` | a warning |
 | `(a -> b).style.stroke: red` | `(a -> b)[0].style.stroke: red` | an error |
 

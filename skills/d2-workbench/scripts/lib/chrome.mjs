@@ -9,7 +9,6 @@ import {pathToFileURL} from "node:url";
 
 const NAMES = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome.exe", "msedge.exe"];
 export function findChrome({CHROME_BIN, PATH = ""} = process.env) {
-  // an address that the user gave is the only one
   if (CHROME_BIN) return existsSync(CHROME_BIN) ? CHROME_BIN : null;
   return ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ...PATH.split(delimiter).filter(Boolean).flatMap((folder) => NAMES.map((name) => join(folder, name)))].find((path) => existsSync(path)) ?? null;
 }
@@ -17,15 +16,13 @@ export function findChrome({CHROME_BIN, PATH = ""} = process.env) {
 const FLAGS = ["--headless=new", "--disable-gpu", "--disable-extensions", "--no-first-run"];
 async function stop(browser, folder) {
   browser?.removeAllListeners("exit");
-  // a browser that a signal ended has no exit code
   const gone = browser?.pid && browser.exitCode === null && browser.signalCode === null ? new Promise((done) => browser.once("exit", done)) : null;
   browser?.kill("SIGKILL");
   await gone;
   rmSync(folder, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 }
 
-// runs in a copy of the page, never in the page that is delivered
-const PROBE = (address) => `<script type="module">
+const PROBE_IN_PAGE_COPY = (address) => `<script type="module">
 const errors = [], wait = (ms) => new Promise((done) => setTimeout(done, ms));
 addEventListener("error", (event) => errors.push(event.message));
 addEventListener("unhandledrejection", (event) => errors.push(String(event.reason?.message ?? event.reason)));
@@ -41,7 +38,6 @@ if (document.documentElement.scrollWidth > innerWidth) errors.push("the page is 
 await fetch(${JSON.stringify(address)}, {method: "POST", mode: "no-cors", body: JSON.stringify({errors, pictures})});
 </script>`;
 
-/** {errors, pictures: [{n, key, board, png}]}, or null when the browser did not run. */
 export async function lookAt(chrome, file, {seconds = 60} = {}) {
   const folder = mkdtempSync(join(tmpdir(), "d2-workbench-")), path = `/${randomBytes(12).toString("hex")}`, state = {};
   const answer = new Promise((done) => { state.done = done; });
@@ -55,7 +51,7 @@ export async function lookAt(chrome, file, {seconds = 60} = {}) {
   try {
     await new Promise((done, fail) => server.once("error", fail).listen(0, "127.0.0.1", done));
     const html = readFileSync(file, "utf8"), end = html.lastIndexOf("</body>"), copy = join(folder, "page.html");
-    writeFileSync(copy, html.slice(0, end) + PROBE(`http://127.0.0.1:${server.address().port}${path}`) + html.slice(end));
+    writeFileSync(copy, html.slice(0, end) + PROBE_IN_PAGE_COPY(`http://127.0.0.1:${server.address().port}${path}`) + html.slice(end));
     state.browser = spawn(chrome, [...FLAGS, `--user-data-dir=${join(folder, "profile")}`, "--window-size=1440,900", pathToFileURL(copy).href], {stdio: "ignore"});
     state.browser.on("error", () => state.done(null)).on("exit", () => state.done(null));
     state.timer = setTimeout(() => state.done({errors: [`the page gave no answer in ${seconds} s`], pictures: []}), seconds * 1000);
@@ -72,9 +68,8 @@ export async function lookAt(chrome, file, {seconds = 60} = {}) {
 const SHEET = (svg) => `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'"><style>html, body { margin: 0; overflow: hidden; } body > svg { display: block; }</style>${svg}`;
 // the icons of a picture are pictures too: Chrome reads them after the page is there. One that is broken stays empty
 const READY = `await document.fonts.ready; await Promise.all([...document.querySelectorAll("image")].map((it) => it.decode().catch(() => {})));`;
-const MAX_PNG = 8000, MAX_PDF = 19200; // pixels of the longer side; a PDF page has at most 200 inches
+const LOOK_PNG_PX_PER_UNIT = 2, MAX_PNG_LONGER_SIDE_PX = 8000, MAX_PDF_PAGE_INCHES = 200, CSS_PX_PER_INCH = 96;
 
-/** Runs `work` with a page of headless Chrome that shows one SVG at a time, over the DevTools protocol. Gives null when the browser did not run. */
 export async function withPage(chrome, work, {seconds = 60} = {}) {
   const folder = mkdtempSync(join(tmpdir(), "d2-workbench-")), waiting = new Map();
   const browser = spawn(chrome, [...FLAGS, `--user-data-dir=${join(folder, "profile")}`, "--remote-debugging-pipe", "about:blank"], {stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"]});
@@ -105,35 +100,30 @@ export async function withPage(chrome, work, {seconds = 60} = {}) {
     ({sessionId} = await send("Target.attachToTarget", {targetId, flatten: true}));
     const {frameTree: {frame: {id: frameId}}} = await send("Page.getFrameTree");
     up = true;
-    // a diagram with a dark theme beside its light one looks the same from every machine, and one with moving arrows moves
     await send("Emulation.setEmulatedMedia", {features: [{name: "prefers-color-scheme", value: "light"}, {name: "prefers-reduced-motion", value: "no-preference"}]});
     return await work({
       async show(svg) {
         await send("Page.setDocumentContent", {frameId, html: SHEET(svg)});
         size = await run(`(async () => { const svg = document.querySelector("body > svg"), {width, height} = svg.viewBox.baseVal, size = {width: Math.ceil(width), height: Math.ceil(height)}; svg.style.width = size.width + "px"; svg.style.height = size.height + "px"; svg.getBoundingClientRect(); ${READY} return size; })()`);
-        // a picture of the page ends at the right side of the window
         await send("Emulation.setDeviceMetricsOverride", {...size, deviceScaleFactor: 0, mobile: false});
       },
-      /** Two pixels for each unit of the picture, as `look` draws it. */
-      png: () => shot(Math.min(2, MAX_PNG / Math.max(size.width, size.height))),
-      /** One PDF with a page for each SVG, as large as its picture. */
+      png: () => shot(Math.min(LOOK_PNG_PX_PER_UNIT, MAX_PNG_LONGER_SIDE_PX / Math.max(size.width, size.height))),
       async pdf(svgs) {
         await send("Page.setDocumentContent", {frameId, html: SHEET(svgs.join(""))});
         await run(`(async () => {
           // what is hidden outside the first page is hidden on a wider one too
           document.head.append(Object.assign(document.createElement("style"), {textContent: "html, body { overflow: visible; }" + [...document.querySelectorAll("body > svg")].map((svg, n) => {
-            const sides = [svg.viewBox.baseVal.width, svg.viewBox.baseVal.height].map(Math.ceil), scale = Math.min(1, ${MAX_PDF} / Math.max(...sides)), [width, height] = sides.map((side) => side * scale + "px");
+            const sides = [svg.viewBox.baseVal.width, svg.viewBox.baseVal.height].map(Math.ceil), scale = Math.min(1, ${MAX_PDF_PAGE_INCHES * CSS_PX_PER_INCH} / Math.max(...sides)), [width, height] = sides.map((side) => side * scale + "px");
             return "@page p" + n + " { size: " + width + " " + height + "; margin: 0; } body > svg:nth-of-type(" + (n + 1) + ") { page: p" + n + "; width: " + width + "; height: " + height + "; }";
           }).join("\\n")}));
           ${READY}
         })()`);
         return Buffer.from((await send("Page.printToPDF", {printBackground: true, preferCSSPageSize: true})).data, "base64");
       },
-      /** A PNG for each `step` ms of one round of the boards, or of `least` ms when the picture has one board. */
-      async frames(least, step) {
-        const round = await run(`(() => { document.querySelectorAll("svg").forEach((it) => it.pauseAnimations()); return Math.max(${least}, ...document.getAnimations().map((it) => { it.pause(); return it.animationName.startsWith("d2Transition") ? it.effect.getTiming().duration : 0; })); })()`);
+      async frames(leastMs, stepMs) {
+        const roundOfBoards = await run(`(() => { document.querySelectorAll("svg").forEach((it) => it.pauseAnimations()); return Math.max(${leastMs}, ...document.getAnimations().map((it) => { it.pause(); return it.animationName.startsWith("d2Transition") ? it.effect.getTiming().duration : 0; })); })()`);
         const list = [];
-        for (let at = 0; at < round; at += step) {
+        for (let at = 0; at < roundOfBoards; at += stepMs) {
           await run(`document.getAnimations().forEach((it) => { it.currentTime = ${at}; }); document.querySelectorAll("svg").forEach((it) => it.setCurrentTime(${at / 1000})); void 0`);
           list.push(await shot(1));
         }

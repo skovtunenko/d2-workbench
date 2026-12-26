@@ -26,7 +26,6 @@ const HELPERS = `globalThis.H = {errors: [], $: (text) => document.querySelector
   note(text) { if (H.$("#app").dataset.notes === "off") H.$("#toggle-notes").click(); H.$("#note-text").value = text; H.$("#composer").requestSubmit(); if (H.$("#who").checkVisibility()) { H.$("#who-name").value = "Anna"; H.$("#who").requestSubmit(); } }};
   addEventListener("error", (event) => H.errors.push(event.message)); addEventListener("unhandledrejection", (event) => H.errors.push(String(event.reason?.stack ?? event.reason))); void 0`;
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
-/** Waits for a condition, here or on the page, and says what did not come. */
 const until = async (what, ready) => { for (let i = 0; i < 160; i++) { if (await ready()) return; await pause(50); } assert.fail(`did not come: ${what}`); };
 
 test("browser tests run where they are required", {skip}, () => assert.equal(missing, false));
@@ -41,15 +40,14 @@ test("the page of the local server and the two files hold the same", {timeout: 1
     const {run} = page, on = (what) => until(what, () => run(`Boolean(${what})`)), saved = () => on('H.state() === "Saved in c.md"');
     await run(HELPERS);
 
-    await t.test("a page that nobody changed writes nothing and says where it saves", async () => {
+    await t.test("a page that nobody changed writes nothing and says where it saves, and a long file name pushes no button off the bar", async () => {
       assert.equal(await run("H.state()"), "Saved in c.md");
       assert.equal(await run('H.$("#state").title.includes("c.comments.json")'), true);
       await pause(500);
       assert.deepEqual([text(), existsSync(notes)], [MD, false]);
-      // a long name of the file does not push the buttons off the bar
       assert.deepEqual(await run('(() => { const text = H.$("#state-text"), was = text.textContent; text.textContent = was + "-long".repeat(60); const wide = [H.$("#top").scrollWidth <= innerWidth, H.$("#state").getBoundingClientRect().right <= H.$("#open-export").getBoundingClientRect().left]; text.textContent = was; return wide; })()'), [true, true]);
     });
-    await t.test("a diagram, also with a block that nobody declared, and its last text that draws", async () => {
+    await t.test("a diagram, also with a block that nobody declared, and its last text that draws, also while another diagram is saved", async () => {
       await run('H.type(0, "a; b; a -> b; a -> ghost\\n")');
       await until("the text in the file", () => text() === MD.replace("a; b; a -> b", "a; b; a -> b; a -> ghost"));
       await saved();
@@ -58,7 +56,6 @@ test("the page of the local server and the two files hold the same", {timeout: 1
       await on('H.state() === "Not saved yet"');
       assert.ok(text().includes("a -> ghost"), "the file keeps the last text that draws");
       assert.equal(await run('dispatchEvent(new Event("beforeunload", {cancelable: true}))'), false, "the browser asks before the tab goes");
-      // the reader goes on to another diagram: the broken one still waits, and the other one is saved
       await run('H.type(1, "c; d\\n")');
       await until("the second diagram", () => text().includes("c; d\n"));
       assert.ok(text().includes("a -> ghost"));
@@ -97,12 +94,11 @@ test("the page of the local server and the two files hold the same", {timeout: 1
       await until("the page without it", () => text() === before);
       await saved();
     });
-    await t.test("a change of the files outside appears on the page, and the place of the reader stays", async () => {
+    await t.test("a change of the files outside appears on the page, and the place and the history of the reader stay", async () => {
       await run("d2Studio.go(2)");
       writeFileSync(file, text().replace("c; d", "c; outside"));
       await on('d2Studio.doc.diagrams[2].source === "c; outside\\n" && d2Studio.ui.places.has("outside")');
       assert.deepEqual(await run("[d2Studio.ui.n, H.state()]"), [2, "Saved in c.md"]);
-      // only the comments: the sheet and the history of the diagram stay
       await run('d2Studio.act("later")');
       await until("later", () => text().includes("later"));
       await saved();
@@ -111,7 +107,6 @@ test("the page of the local server and the two files hold the same", {timeout: 1
       assert.equal(await run("d2Studio.doc.diagrams[2].at"), 1);
       await run("d2Studio.go(0)");
       assert.ok(await run('H.$("#note-list .answer").textContent.includes("Agreed")'));
-      // in Read the page stays in Read
       await run('H.$("#mode-read").click()');
       writeFileSync(file, text().replace("Mine.", "Theirs."));
       await on('H.$("#read").textContent.includes("Theirs.")');
@@ -125,7 +120,6 @@ test("the page of the local server and the two files hold the same", {timeout: 1
       await on('H.state() === "File changed outside"');
       await pause(700);
       assert.deepEqual(await run('[H.$("#note-text").value, d2Studio.doc.prose[0].includes("Theirs.")]'), ["A draft", true]);
-      // the note is saved although the text of the page is old, and then the page takes the file
       await run('H.$("#composer").requestSubmit()');
       await until("the draft", () => readComments(notes).length === 2);
       await on('d2Studio.doc.prose[0].includes("Again.")');
@@ -146,8 +140,9 @@ test("the page of the local server and the two files hold the same", {timeout: 1
       await on('d2Studio.doc.prose[0].includes("Agent.") && !d2Studio.doc.diagrams[0].source.includes("mine")');
       await saved();
       assert.equal(text(), now);
-      await on('H.named("Put my changes back", H.$("#toast"))'); // after the new pictures
-      await run('H.named("Put my changes back", H.$("#toast")).click()');
+      const buttonShownAfterNewPictures = 'H.named("Put my changes back", H.$("#toast"))';
+      await on(buttonShownAfterNewPictures);
+      await run(`${buttonShownAfterNewPictures}.click()`);
       await until("the reader's diagram", () => text().includes("a; b; mine\n"));
       assert.equal(text(), now.replace(/a; b[^\n]*\n/, "a; b; mine\n"), "what the reader did not change stays as the file has it");
       assert.ok(now.includes("Agent.") && now.includes("agent\n"));
@@ -192,7 +187,7 @@ test("the page of the local server and the two files hold the same", {timeout: 1
   }
 });
 
-test("the page as a file: hostile text, a typed diagram, and its way through the browser and back", {timeout: 60_000, skip}, async () => {
+test("the page as a file: hostile text, all of Read on paper, a typed diagram, and its way through the browser and back", {timeout: 60_000, skip}, async () => {
   const dir = mkdtempSync(join(tmpdir(), "d2-file-test-")), file = join(dir, "c.html");
   const hostile = MD.replace("Words.", "<img src=x onerror=\"globalThis.hit = 1\"> <script>globalThis.hit = 1</script> [a](javascript:globalThis.hit=1) ![p](http://x.test/p.png)");
   writeFileSync(file, pageOf(dataFor(parseConcept(hostile, "c"), {name: "c", comments: [{id: "1", diagram: "Two", block: "c", label: "c", text: "</script><img src=x onerror=\"globalThis.hit = 1\">", at: "2026-01-01T00:00:00Z"}]})));
@@ -203,11 +198,9 @@ test("the page as a file: hostile text, a typed diagram, and its way through the
     await run(HELPERS);
     await run('H.$("#mode-read").click(); H.wait(400)');
     assert.deepEqual(await run('[document.querySelectorAll("#read .prose img, #read .prose script, #note-list img, #read [href^=javascript]").length, globalThis.hit ?? null, H.$("#read").textContent.includes("<img src=x")]'), [0, null, true], "the page shows HTML of the material as text");
-    // on paper Read is whole: its last word is not under the first screen
     await page.send("Emulation.setEmulatedMedia", {media: "print"});
     assert.deepEqual(await run('[H.$("#top").checkVisibility(), [...document.querySelectorAll("#read button:not(.frame)")].some((it) => it.checkVisibility()), [...document.querySelectorAll("#read figure img")].filter((it) => it.checkVisibility()).length, document.documentElement.scrollHeight >= H.$("#read").scrollHeight, H.$("#read").scrollHeight === H.$("#read").clientHeight]'), [false, false, 2, true, true]);
     await page.send("Emulation.setEmulatedMedia", {media: ""});
-    // a diagram in the middle of the page: the kept changes find their own diagrams again
     await run('H.words(1, () => "```d2\\nx\\n```\\n\\n## Three")');
     await until("three diagrams", () => run("d2Studio.doc.diagrams.length === 3"));
     const now = 'd2Studio.doc.diagrams.map(({key, source, built}) => [key, source, built])', rows = [["One", "a; b; a -> b\n", "a; b; a -> b\n"], ["One (2)", "x\n", null], ["Three", "c\n", "c\n"]];
@@ -217,7 +210,6 @@ test("the page as a file: hostile text, a typed diagram, and its way through the
     await page.go(pathToFileURL(file).href);
     await run(HELPERS);
     assert.deepEqual(await run(now), rows);
-    // the saved page gives its Markdown back, and the way back to the built page has the old names
     writeFileSync(join(dir, "saved.html"), await run("d2Studio.studioNow()"));
     const back = spawnSync(process.execPath, [COMMAND, "unpack", join(dir, "saved.html")], {encoding: "utf8"});
     assert.equal(back.status, 0, back.stderr);

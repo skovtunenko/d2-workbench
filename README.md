@@ -50,10 +50,10 @@ cache -> db: "1000 equal queries" {style.stroke-width: 4}
 - [Title](https://example.com/), read 2026-12-23
 ````
 
-Each diagram names its own layout engine (`tala`, `elk`, or `dagre`) and
-theme. The built page opens as text to read, or in the editor (the studio)
-when the file says `open: studio`. The build stops on a block that appears
-only in an arrow: that is often a typo.
+Each diagram names its own theme, and TALA places the blocks. The built page
+opens as text to read, or in the editor (the studio) when the
+file says `open: studio`. The build stops on a block that appears only in an
+arrow: that is often a typo.
 [The examples](https://github.com/skovtunenko/d2-workbench/tree/main/skills/d2-workbench/examples)
 show each kind of diagram.
 

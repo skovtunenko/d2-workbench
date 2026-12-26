@@ -81,7 +81,7 @@
       </form>
       <div id="map" class="ui float" aria-hidden="true" hidden><img id="map-pic" alt=""><i id="map-view"></i></div>
       <div id="foot">
-        <button type="button" id="open-style" class="ui float" popovertarget="style" title="Theme, layout, direction, and sketch of this diagram"><i class="swatch" id="style-ink"></i><span>Style</span></button>
+        <button type="button" id="open-style" class="ui float" popovertarget="style" title="Theme, direction, and sketch of this diagram"><i class="swatch" id="style-ink"></i><span>Style</span></button>
         <div id="dock" class="ui float" role="toolbar" aria-label="Draw">
           <button type="button" id="add-block" title="Add a block (B). Or double-click the sheet."><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>Block</span><kbd>B</kbd></button>
           <button type="button" id="add-note" title="Note on the selected part (C)"><svg class="i" aria-hidden="true"><use href="#i-note"/></svg><span>Note</span><kbd>C</kbd></button>
@@ -130,10 +130,9 @@
 <div id="style" class="pop" popover aria-label="Style">
   <div class="head"><strong>This diagram</strong><span id="style-name" class="dim" lang="{{lang}}"></span></div>
   <div id="themes" role="group" aria-label="Theme"></div>
-  <div class="row"><span>Layout</span><div class="seg" id="layout" role="group" aria-label="Layout"></div></div>
   <div class="row"><span>Direction</span><div class="seg" id="direction" role="group" aria-label="Direction"></div></div>
   <label class="row"><span>Sketch</span><input type="checkbox" id="sketch" class="switch"></label>
-  <div class="row"><span class="dim">Theme, layout, sketch</span><button type="button" id="apply-all" title="Give the theme, layout, sketch, and own colors of this diagram to every diagram">Apply to all diagrams</button></div>
+  <div class="row"><span class="dim">Theme, sketch</span><button type="button" id="apply-all" title="Give the theme, sketch, and own colors of this diagram to every diagram">Apply to all diagrams</button></div>
   <div class="head" id="view-head"><strong>Your view</strong><span class="dim">In this browser, for every page</span></div>
   <div class="row"><span>Background</span><div class="seg" id="back" role="group" aria-label="Background of the sheet"></div></div>
   <label class="row"><span>Pattern lights near the mouse</span><input type="checkbox" id="glow-on" class="switch"></label>
@@ -213,6 +212,7 @@
     </dl></section>
     <section><h3 class="cap">In the text</h3><dl>
       <div><dt>Click a line of D2</dt><dd>select its block on the sheet</dd></div>
+      <div><dt><kbd>F8</kbd> <kbd>⇧F8</kbd>, or a mark at the right edge</dt><dd>next, previous problem of the D2 text</dd></div>
       <div><dt>Double-click text in Read</dt><dd>change it as Markdown</dd></div>
       <div><dt><kbd>⌘B</kbd> <kbd>⌘I</kbd> <kbd>⌘K</kbd></dt><dd>bold, italic, link in that text</dd></div>
       <div><dt>Vim, on the bar of a text</dt><dd>Vim keys. In a card <kbd>:wq</kbd> keeps the text and <kbd>:q</kbd> leaves it; in the D2 text <kbd>:w</kbd> formats and <kbd>:q</kbd> hides the panel</dd></div>

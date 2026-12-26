@@ -13,9 +13,9 @@ import {chrome, fileOf, own, skip} from "./chrome-page.mjs";
 
 const LANGS = readdirSync(fileOf("vendor/highlightjs/es/languages/")).map((file) => file.replace(".min.js", ""));
 const PARTS = {overtype: "vendor/overtype/overtype.min.js", pane: "md-pane.mjs", core: "vendor/highlightjs/es/core.min.js", ...Object.fromEntries(LANGS.map((name) => [`lang-${name}`, `vendor/highlightjs/es/languages/${name}.min.js`]))};
-// a page with rules for h1, code, and pre, as the studio has them: they must not move the letters of the copy
-const page = (address) => `<!DOCTYPE html><meta charset="utf-8"><style>:root { --bg: #fff; --ink: #0a0f25; --soft: #676c7e; --line: #cfd2dd; --accent: #0d32b2; --string: #0a6b45; --mono: Menlo, monospace; }
-* { box-sizing: border-box; } #box { width: 520px; height: 300px; } h1, h2 { font-size: 30px; letter-spacing: -.02em; text-wrap: balance; margin: 20px 0; } code { padding: 2px 6px; font-size: 12px; } pre { padding: 16px; border: 1px solid; } li { margin: 6px 0; padding-left: 8px; }</style>
+const STUDIO_RULES_THAT_MUST_NOT_MOVE_THE_COPY = "h1, h2 { font-size: 30px; letter-spacing: -.02em; text-wrap: balance; margin: 20px 0; } code { padding: 2px 6px; font-size: 12px; } pre { padding: 16px; border: 1px solid; } li { margin: 6px 0; padding-left: 8px; }";
+const page = (address) => `<!DOCTYPE html><meta charset="utf-8"><style>:root { --bg: #fff; --ink: #0a0f25; --soft: #676c7e; --line: #cfd2dd; --accent: #0d32b2; --code-text: #55561b; --mono: Menlo, monospace; }
+* { box-sizing: border-box; } #box { width: 520px; height: 300px; } ${STUDIO_RULES_THAT_MUST_NOT_MOVE_THE_COPY}</style>
 <div id="box"></div>
 ${Object.entries(PARTS).map(([id, file]) => `<script type="text/plain" id="${id}">${own(file)}</script>`).join("\n")}
 <script type="module">
@@ -107,7 +107,7 @@ test("the Markdown text field paints what is typed and leaves every key to the s
     assert.deepEqual(out.errors, []);
     assert.deepEqual(out.start, ["# Start", "# Start", 0, 0], "no toolbar, no box at a link, and no call for the first text");
     assert.deepEqual(out.typed, ["## Two **bold** and `code`", "**bold**", "`code`", 1], "typing shows styled Markdown and calls change once");
-    assert.deepEqual(out.fence, [["func", "return", "const"], '"x"', "rgb(10, 107, 69)", true], "a fence has the colors of hljs, and an unknown language stays plain text");
+    assert.deepEqual(out.fence, [["func", "return", "const"], '"x"', "rgb(85, 86, 27)", true], "a fence has the colors of hljs, and an unknown language stays plain text");
     assert.deepEqual(out.round, [true, true, 1], "U+00A0 and tabs come back, and set calls no change");
     assert.deepEqual(out.outside, ["**one**", "**two**", 3, "**two**"]);
     assert.deepEqual([out.keys, out.keptText], [[], "- one"], "OverType takes no key");

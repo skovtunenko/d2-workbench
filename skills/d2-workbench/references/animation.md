@@ -52,7 +52,7 @@ steps: {
 
 For the rest, `look` writes one PNG for each step. Lay the pictures of two neighbors side by side, the first picture of the diagram included, and answer for each pair:
 
-1. Did `build` warn that blocks move, or did a container grow? Then a step adds something or a label changes its length: move the block to the first picture, or shorten the label. An engine can also move a block by some pixels when only a style changes, and `build` does not warn about that. When it shows, try the other of `tala` and `elk`: in our trials each one kept the places where the other moved them.
+1. Did `build` warn that blocks move, or did a container grow? Then a step adds something or a label changes its length: move the block to the first picture, or shorten the label. TALA can also move a block by some pixels when only a style changes, and `build` does not warn about that.
 2. Does everything that changed belong to the caption of this step? Take the rest out.
 3. Is each block that the caption links to easy to see? A block with a low opacity is no target.
 4. Is something left from an earlier step that is no longer true: a thick arrow, a label, a mark from a class?

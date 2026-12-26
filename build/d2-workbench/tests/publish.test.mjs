@@ -61,7 +61,8 @@ test("a page to publish in the browser", {timeout: 120_000, skip}, async (t) => 
       for (let i = 0; i < 4 && !(await run(`document.activeElement.className === "copy"`)); i++) await keys("<Tab>");
       await keys("<CR>");
       assert.equal(await until(`document.getElementById("toast").className === "on" && document.getElementById("toast").textContent`), "Code copied");
-      await send("Browser.grantPermissions", {permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"]}); // only to read it back: the copy itself needs no permission
+      const neededOnlyToReadTheCopyBack = {permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"]};
+      await send("Browser.grantPermissions", neededOnlyToReadTheCopyBack);
       assert.equal(await run("navigator.clipboard.readText()"), "npm run a\n  npm run b");
       assert.ok(await run(`(() => { const [pre, button] = [...document.querySelectorAll("#read .snippet")].at(-1).children; return pre.scrollWidth <= pre.clientWidth && pre.clientHeight > 60 && pre.getBoundingClientRect().right <= button.getBoundingClientRect().left; })()`), "a long line wraps beside the button");
       await run(`[...document.querySelectorAll("#read .copy")].at(-1).click()`);
@@ -74,7 +75,8 @@ test("a page to publish in the browser", {timeout: 120_000, skip}, async (t) => 
       await run(`document.querySelector(".made button").focus()`);
       await keys("<CR>");
       assert.deepEqual(await state(), [true, "Close"]);
-      await keys("<Tab><Tab><CR>"); // the source of the first row, then its license
+      const fromCloseToLicenseOfFirstRow = "<Tab><Tab>";
+      await keys(`${fromCloseToLicenseOfFirstRow}<CR>`);
       assert.deepEqual(await run(`(() => { const button = document.activeElement, row = document.getElementById(button.getAttribute("aria-controls")); return [button.ariaLabel, button.ariaExpanded, row.checkVisibility(), row.textContent.includes("Permission is hereby granted")]; })()`), ["MIT, full text for D2 Workbench", "true", true, true]);
       await keys("<CR>");
       assert.equal(await run(`document.getElementById("license-skill").hidden`), true);

@@ -16,14 +16,13 @@ const {withD2} = await import(skillUrl("scripts/lib/engine.mjs"));
 const {checkDiagrams, dataFor, pageOf} = await import(skillUrl("scripts/lib/page.mjs"));
 
 const SET = settingsBlock();
-/** What the build says about a text, [errors, warnings], each as "<line> <message>". The settings stand at the end, so the lines count from the first one of `source`. */
-const saysOf = (d2) => async (source, settings = SET) => {
-  const {errors, warnings} = await checkDiagrams(d2, {diagrams: [{key: "", line: 1, source: `${source}\n${settings}`}]}, {file: "x"});
-  return [errors, warnings].map((list) => list.map((it) => it.replace(/^x:(\d+): /, "$1 ")));
+const errorsAndWarningsOf = (d2) => async (source, settings = SET) => {
+  const sourceFirstToKeepItsLineNumbers = `${source}\n${settings}`, lineAndMessage = (it) => it.replace(/^x:(\d+): /, "$1 ");
+  const {errors, warnings} = await checkDiagrams(d2, {diagrams: [{key: "", line: 1, source: sourceFirstToKeepItsLineNumbers}]}, {file: "x"});
+  return [errors, warnings].map((list) => list.map(lineAndMessage));
 };
-/** Runs [text, errors, warnings] for each case: a list of patterns, one for each message. */
 const cases = (list) => () => withD2(async (d2) => {
-  const says = saysOf(d2);
+  const says = errorsAndWarningsOf(d2);
   for (const [source, errors, warnings = [], settings] of list) {
     const said = await says(source, settings);
     for (const [n, expected] of [errors, warnings].entries()) {
@@ -42,7 +41,8 @@ test("the examples and the fixture have no error and no warning", () => withD2(a
 }));
 
 const noClass = (line, name) => `${line} class "${name}" is not declared: correct its name, or declare it in classes`;
-test("a class that nobody declared is an error at its line", cases([
+const fallbackLineOfClassNameFromVariable = 1;
+test("a class that nobody declared is an error at its line, and a filter or an empty class is not", cases([
   ["classes: {service: {shape: circle}}\nx\nx.class: service", []],
   ["classes: {service: {shape: circle}}\nx\nx.class: servce", [noClass(3, "servce")]],
   ["classes.a.shape: circle\nclasses: {b; C}\nx: {\n  class: [a; b; bb]\n}\ny: {class: c}\nx -> y: {class: ab}", [noClass(4, "bb"), noClass(7, "ab")]],
@@ -50,16 +50,14 @@ test("a class that nobody declared is an error at its line", cases([
   ["classes: {a}\nx; y\n*.class: aa", [noClass(3, "aa")]],
   ["classes: {\n  # a remark\n  a: {shape: circle}\n}\nx: {class: aa}", [noClass(5, "aa")]],
   ["classes: {}\nx: {class: aa}", [noClass(2, "aa")]],
-  // a filter asks for a class and gives none; an empty class is none
   ["classes: {a}\nx: {class: a}\ny: {class: \"\"}\nz: {class: null}\n**: {\n  &class: a\n  style.opacity: 0.5\n}", []],
   // a class of the base holds in its scenarios, layers, and steps; a class of one board holds there and in the steps after it
   ["classes: {a}\nx: X\nlayers: {l: {b: {class: a}}}\nscenarios: {\n  s: {classes.own.shape: circle; x.class: own}\n  t: {x.class: own}\n}", [noClass(6, "own")]],
   ["x: X {width: 90; height: 90}\nsteps: {\n  s: {classes.own.style.opacity: 0.5; x.class: own}\n  t: {x.class: own; x.style.bold: false}\n}", []],
   ["x: X {width: 90; height: 90}\nsteps: {\n  s: {x.class: own; x.style.opacity: 0.5}\n  t: {x.style.opacity: 1}\n}", [noClass(3, "own")]],
-  // classes can come from a variable, and a class whose name comes from one has no line of its own
   ["vars: {all: {a: {shape: circle}}}\nclasses: ${all}\nx: {class: a}", []],
   ["vars: {all: {a: {shape: circle}}}\nclasses: {\n  ...${all}\n}\nx: {class: a}", []],
-  ["vars: {name: aa}\nclasses: {a}\nx: {class: ${name}}", [noClass(1, "aa")]],
+  ["vars: {name: aa}\nclasses: {a}\nx: {class: ${name}}", [noClass(fallbackLineOfClassNameFromVariable, "aa")]],
 ]));
 
 test("a glob without a match and a style that the next line replaces are warnings", cases([
@@ -73,6 +71,7 @@ test("a warning that names a second place counts its line in the file", () => wi
 }));
 
 const TALK = "layout: sequence\na: A\nb: B\na -> b: ask\n", oneMore = (line, id) => `${line} D2 draws "${id}" as one more actor: write "shape: edge-group" in it`;
+const groupInLegacySequenceNeedsNoShape = "shape: sequence_diagram\na\nb\na -> b\ng: G {\n  a -> b\n}";
 test("a group of messages without its shape is a warning, and a real actor is not", cases([
   [`${TALK}again: retry {\n  shape: edge-group\n  a -> b: ask\n}`, []],
   [`${TALK}again: retry {\n  a -> b: ask\n}`, [], [oneMore(5, "again")]],
@@ -81,11 +80,9 @@ test("a group of messages without its shape is a warning, and a real actor is no
   [`${TALK}all: all {\n  shape: edge-group {branched: true}\n  part: part {\n    a -> b: ask\n  }\n}`, []],
   ["s: S {\n  layout: sequence\n  a; b\n  a -> b\n  g: G {\n    a -> b\n  }\n}", [], [oneMore(5, "s.g")]],
   ["layout: sequence\nours: {\n  shape: actor-group\n  a; b\n}\nours.a -> ours.b\ng: G {\n  ours.a -> ours.b\n}", [], [oneMore(7, "g")]],
-  // actors: with spans that talk to each other, with nothing to do, and with spans that have the names of the others
   [`${TALK}c: C {\n  t1 -> t2: thinks\n}\nd: D`, []],
   [`${TALK}c: C\nc.a -> c.b: compares\nc -> a: tells`, []],
-  // the old shape takes such a group for what it is
-  ["shape: sequence_diagram\na\nb\na -> b\ng: G {\n  a -> b\n}", [], ["1 shape \"sequence_diagram\" uses the legacy"]],
+  [groupInLegacySequenceNeedsNoShape, [], ["1 shape \"sequence_diagram\" uses the legacy"]],
 ]));
 
 const noBlock = (line, id) => `${line} block "${id}" is not declared: correct its id, or give it a line of its own`;
@@ -98,15 +95,13 @@ test("suspend and unsuspend of an id that nobody declared are errors", cases([
   ["a\nb\na -> b\nscenarios: {s: {(a -> b)[0]: suspend}}", []],
 ]));
 const nothing = (line, id) => `${line} "${id}: null" deletes nothing: correct the id, or delete this line`;
-test("a layer starts empty, and a scenario and a step have the blocks of their base: null and suspend of any other id are errors", cases([
+test("a layer starts empty, a scenario has the blocks of its base, and a step those of the steps before it: null and suspend of any other id are errors, and a line that only repeats another one is not", cases([
   ["a: A\nlayers: {\n  sub: {\n    b: B\n    a: null\n    a: suspend\n  }\n}", [nothing(5, "a"), noBlock(6, "a")]],
   ["a: A\nlayers: {\n  l: {b: B}\n  m: {\n    c: C\n    b: null\n  }\n}\nb: null", [nothing(6, "b"), nothing(9, "b")]],
   ["a: A\nlayers: {Sub: {b: B; c: C}}\nlayers.sub.b: null", []],
   ["a: A\nz: Z\nscenarios: {\n  s: {b: B; a: null}\n  t: {\n    a: suspend\n    b: null\n  }\n}", [nothing(7, "b")]],
-  // a step has the blocks of the steps before it, and not those of the later ones
   ["a: A\nz: Z\nsteps: {\n  1: {\n    b: B\n    c: null\n  }\n  2: {c: C}\n  3: {b: null; a: suspend}\n}", [nothing(6, "c")]],
   ["a: A\nlayers: {\n  l: {\n    b: B; c: C\n    scenarios: {\n      s: {\n        b: null\n        a: null\n      }\n    }\n  }\n}", [nothing(8, "a")]],
-  // a line that repeats another one does nothing, and its id is still right
   ["a: A\nb: B\nscenarios: {s: {**: suspend; a: suspend}}", []],
   ["a: A\nz: Z\nsteps: {\n  1: {b: B}\n  2: {b: suspend; b: suspend; a: suspend; a: suspend}\n}", []],
 ]));
@@ -124,25 +119,23 @@ test("a link of a caption to no block is a warning", cases([
   [step('annotation: "[the arrow]((web -> api)[0])"'), [], [noLink("(web -> api)[0]")]],
   ['a\nannotation: "[A](aa)"\nb', [], ['2 the caption of the diagram links to "aa"']],
 ]));
-test("a step with the picture of the one before is a warning", cases([
+test("a step with the picture of the one before is a warning, and a scenario with it is not", cases([
   [`${RIGHT}steps: {\n  one: {web.style.stroke-width: 4}\n  two: {web.style.stroke-width: 1}\n}`, []],
   [`${RIGHT}steps: {\n  one: {annotation: first}\n  two: {annotation: second}\n}`, []],
   [`${RIGHT}steps: {\n  one: {web.style.stroke-width: 4}\n  two: {web.style.stroke-width: 4}\n}`, [], ["9 board steps.two shows the same picture as the one before it"]],
   [`${RIGHT}steps: {\n  one: {}\n}`, [], ["8 board steps.one shows the same picture"]],
-  // a variant is no moment: only steps tell a story
   [`${RIGHT}scenarios: {\n  one: {}\n}`, []],
 ]));
-const ELK = SET.replace("tala", "elk");
 test("a step that moves the blocks is a warning, and a step that moves them a little is not", cases([
   [`${RIGHT}steps: {\n  one: {web.style.stroke-width: 6; (web -> api)[0].style.stroke-width: 6; api.style.font-size: 20}\n}`, []],
-  [`${RIGHT}steps: {\n  one: {api.style.multiple: true; (web -> api)[0]: gets}\n}`, [], [], ELK],
+  [`${RIGHT}steps: {\n  one: {api.style.multiple: true; (web -> api)[0]: gets}\n}`, []],
   [`${RIGHT}steps: {\n  one: {(web -> api)[0]: asks for everything at once}\n}`, [], ['8 board steps.one moves a block, "web" by ']],
-  [`${RIGHT}steps: {\n  one: {(web -> api)[0]: asks for everything at once}\n}`, [], ['8 board steps.one moves 2 blocks, "api" by '], ELK],
+  [`${RIGHT}steps: {\n  one: {(web -> api)[0]: asks for everything at once; (api -> old cache)[0]: reads everything at once}\n}`, [], ['8 board steps.one moves 2 blocks, ']],
   [`${RIGHT}scenarios: {\n  one: {(web -> api)[0]: asks for everything at once}\n}`, []],
 ]));
 
 const NAMES = ["q. z", "Крок 1: старт", "a#b", "it's", "a (b)", "a -> b", "(c)", "@x", "x.y.z", "plain name"];
-test("a board draws under any name", () => withD2(async (d2) => {
+test("a board draws under any name and takes a new block", () => withD2(async (d2) => {
   const source = `${SET}a: A {link: layers."q. z"}\nlayers: {\n${NAMES.map((name) => `  "${name}": {b: B; c: C; b -> c; steps: {"1. go": {b.style.stroke-width: 4}}}`).join("\n")}\n}\n`;
   const {errors, warnings} = await checkDiagrams(d2, {diagrams: [{key: "", line: 1, source}]}, {file: "x"});
   assert.deepEqual([errors, warnings], [[], []]);
@@ -151,7 +144,6 @@ test("a board draws under any name", () => withD2(async (d2) => {
   assert.deepEqual(boards.slice(0, 3), ["", 'layers."q. z"', 'layers."q. z".steps."1. go"']);
   assert.deepEqual(boards.map((board) => titleOf(board)), [[undefined, undefined], ...NAMES.flatMap((name) => [["layers", name], ["steps", "1. go"]])]);
   assert.equal(`root.${boards[1]}`, compiled.diagram.shapes[0].link, "the path is the one of D2's links");
-  // a new block of the reader lands on its board
   const more = source + boards.slice(1).map((board, n) => `${addLine(board, `New ${n}`)}\n`).join(""), after = await d2.compile(more, optionsFor(more));
   for (const [n, board] of boards.slice(1).entries()) {
     assert.deepEqual([...placesOf(compiled, board).keys()], ["b", "c", "(b -> c)[0]"], board);
@@ -171,17 +163,16 @@ test("a note finds its block on a board with signs in its name, also in the old 
   ]) assert.deepEqual(whereIn(boards, block), {board, id}, block);
 });
 
-test("a D2 block that is no diagram has a warning, and a diagram that took the next one has an error, each at its line of the file", () => withD2(async (d2) => {
+test("a D2 block that is no diagram has a warning, and a diagram that took the next one has an error, also when D2 does not take its text, each at its line of the file", () => withD2(async (d2) => {
   const diagram = `\`\`\`d2\n${SET}a\n\`\`\`\n`, says = async (text) => { const concept = parseConcept(text, "x"), {errors, warnings} = await checkDiagrams(d2, concept, {file: "x"}), lines = text.split("\n"); return [errors, warnings].map((list) => list.map((it) => [lines[/^x:(\d+)/.exec(it)[1] - 1], it.split(": ")[1].split(":")[0]])); };
   const stray = "this D2 block is not a diagram", more = "another code block starts here, inside this diagram";
   assert.deepEqual(await says(`---\nlang: uk\n---\n\n# T\n\n\`\`\`D2\nx\n\`\`\`\n\n${diagram}\n- it\n\n  \`\`\`d2\n  b\n  \`\`\`\n\n${diagram}\n~~~d2\nc\n~~~\n\n\`\`\`d2 title=x\nd\n\`\`\`\n`), [[], [["```D2", stray], ["  ```d2", stray], ["~~~d2", stray], ["```d2 title=x", stray]]]);
   assert.deepEqual(await says(`# T\n\n\`\`\`d2\n${SET}a\n\n## Two\n\n${diagram}`), [[["```d2", more]], []]);
-  // also when D2 does not take the text that came of it
   assert.deepEqual((await says(`# T\n\n\`\`\`d2\n${SET}a: {\n\n${diagram}`))[0][0], ["```d2", more]);
 }));
 
 test("a strip with small labels: the warning names the fold before a new direction", () => withD2(async (d2) => {
-  const blocks = Array.from({length: 30}, (_, n) => `b${n}: a block with a long name`), [, [small, ...more]] = await saysOf(d2)(`direction: right\n${blocks.join("\n")}\n${blocks.slice(1).map((_, n) => `b${n} -> b${n + 1}`).join("\n")}`);
+  const blocks = Array.from({length: 30}, (_, n) => `b${n}: a block with a long name`), [, [small, ...more]] = await errorsAndWarningsOf(d2)(`direction: right\n${blocks.join("\n")}\n${blocks.slice(1).map((_, n) => `b${n} -> b${n + 1}`).join("\n")}`);
   assert.deepEqual(more, []);
   assert.match(small, /^1 opens with labels [\d.]+px high: fold it .*; a new direction leaves it a strip$/);
 }));
