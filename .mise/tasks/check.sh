@@ -4,7 +4,14 @@
 set -euo pipefail
 
 # Browser tests skip without Chrome, unless CI or D2_WORKBENCH_BROWSER=required makes Chrome mandatory.
-node --test "build/**/d2-workbench/tests/*.test.mjs" site/build.test.mjs
+tests=build/d2-workbench/tests
+# Three files have time budgets. They run after the others, one file at a time: beside the other Chrome tests a small CI runner fails a budget.
+timed="$tests/vim.test.mjs $tests/md-pane.test.mjs $tests/d2-pane.test.mjs"
+rest=$(ls "$tests"/*.test.mjs | grep -vE '/(vim|md-pane|d2-pane)\.test\.mjs$')
+# shellcheck disable=SC2086  # the lists are paths without spaces
+node --test $rest site/build.test.mjs
+# shellcheck disable=SC2086
+node --test --test-concurrency=1 $timed
 
 # The plugin files: each one parses, and the four plugin names are equal (Codex refuses a marketplace entry with another name).
 # The version of each plugin manifest is the version of the skill: Claude Code updates a plugin only when its version changes.
