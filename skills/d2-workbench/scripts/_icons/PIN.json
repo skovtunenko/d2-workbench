@@ -1,0 +1,53 @@
+{
+  "source": "https://icons.d2lang.com/",
+  "downloaded": "2026-12-26T09:00:52.965Z",
+  "lastModified": "Sun, 09 Aug 2026 07:22:21 GMT",
+  "etag": "W/\"cbc6881c972fdcdcc110e4b4b6662e82\"",
+  "indexBytes": 5637661,
+  "indexSha256": "82441f855dcbd1422477c6e98c6be36807ae55c64147cf72d2db9e394ead3316",
+  "icons": 1479,
+  "bytes": 3781753,
+  "bundleBytes": 4012783,
+  "bundleSha256": "99973d1b73aa6d4e7728ae072621686193c45aa4af6e1fa36694697f32f91cee",
+  "sets": {
+    "aws": {
+      "icons": 778,
+      "bytes": 1414259
+    },
+    "azure": {
+      "icons": 261,
+      "bytes": 573525
+    },
+    "dev": {
+      "icons": 123,
+      "bytes": 1042457
+    },
+    "emotions": {
+      "icons": 33,
+      "bytes": 135711
+    },
+    "essentials": {
+      "icons": 100,
+      "bytes": 169164
+    },
+    "gcp": {
+      "icons": 109,
+      "bytes": 182331
+    },
+    "infra": {
+      "icons": 17,
+      "bytes": 127912
+    },
+    "social": {
+      "icons": 37,
+      "bytes": 48040
+    },
+    "tech": {
+      "icons": 21,
+      "bytes": 88354
+    }
+  },
+  "leftOut": {
+    "azure/Databases Service Color/Azure Cache for Redis.svg": "a reference out of the file"
+  }
+}

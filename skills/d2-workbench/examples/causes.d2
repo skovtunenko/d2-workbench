@@ -1,0 +1,22 @@
+# What does the result depend on, and in which direction? A verb says what more of the cause does.
+vars: {
+  d2-config: {
+    layout-engine: elk
+    theme: 0
+    sketch: false
+  }
+}
+direction: right
+
+light: "Evening\nscreen light"
+caffeine: "Caffeine\nafter lunch"
+exercise: Exercise
+melatonin: Melatonin
+pressure: "Sleep pressure"
+asleep: "Falling asleep\nquickly" {style.stroke-width: 4}
+
+light -> melatonin: lowers {style.stroke-dash: 4}
+caffeine -> pressure: hides {style.stroke-dash: 4}
+exercise -> pressure: raises
+melatonin -> asleep: helps {style.stroke-width: 4}
+pressure -> asleep: helps {style.stroke-width: 4}

@@ -1,0 +1,37 @@
+# Which code and which rule stand behind one step?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+layout.map: |
+  order    _
+  charge   retry
+  receipt  why
+|
+layout: grid {gap: 56}
+*.width: fit
+*.height: fit
+
+order: Order {shape: document}
+charge: "Charge the card" {style.stroke-width: 4}
+receipt: Receipt {shape: document}
+retry: |js
+  for (const seconds of [1, 2, 4]) {
+    const answer = await bank.charge(order);
+    if (answer) return answer;
+    await sleep(seconds);
+  }
+|
+why: |md
+  **Why the same `order` each time?**
+
+  - The bank may take the money and lose the answer.
+  - It recognizes the order: the next try takes nothing and gives the lost answer.
+| {shape: page}
+
+order -> charge -> receipt
+charge -- retry: "how it tries" {style.stroke-dash: 4}
+retry -- why: {style.stroke-dash: 4}

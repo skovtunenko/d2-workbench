@@ -1,0 +1,29 @@
+# What changes between two states of the same thing?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+layout: grid {columns: 1; gap: 24}
+classes.gone: {style: {stroke-dash: 4; opacity: 0.5}}
+classes.new: {style.stroke-width: 4}
+
+before: Before {
+  direction: right
+  layout: hierarchical
+  desk: "Front desk"
+  paper: "Paper form" {class: gone}
+  clerk: "Clerk types it in" {class: gone}
+  record: Record {shape: cylinder}
+  desk -> paper -> clerk -> record
+}
+after: After {
+  direction: right
+  layout: hierarchical
+  desk: "Front desk"
+  tablet: "Form on a tablet" {class: new}
+  record: Record {shape: cylinder}
+  desk -> tablet -> record
+}

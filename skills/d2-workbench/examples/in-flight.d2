@@ -1,0 +1,19 @@
+# What happens when a reply is lost, or two messages pass each other on the way?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+layout: sequence
+
+app: "Phone app"
+shop: Shop {style.stroke-width: 4}
+
+app -> shop: "order 7"
+shop -> app: "accepted" {style.stroke-dash: 3; target-arrowhead.shape: cross; width: 130}
+app -- app: "waits 5 s, then asks again"
+app -> shop: "order 7 again" {height: 90; vertical-gap: -50}
+app -> shop: "cancel 7" {height: 20}
+shop.memo: "The cancel arrives\nbefore the order" {shape: page}

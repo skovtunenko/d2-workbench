@@ -1,0 +1,24 @@
+# Which step of one process sets off a step of another one?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+direction: right
+
+packed: Packed
+sent: Sent
+arrived: Arrived
+reserved: "Money reserved"
+charged: "Buyer charged"
+paid: "Seller paid"
+
+packed -> sent: "courier scans"
+sent -> arrived: "buyer signs"
+reserved -> charged
+charged -> paid
+
+(packed -> sent)[0] -> (reserved -> charged)[0]: triggers {style.stroke-width: 4}
+(sent -> arrived)[0] -> (charged -> paid)[0]: triggers {style.stroke-width: 4}

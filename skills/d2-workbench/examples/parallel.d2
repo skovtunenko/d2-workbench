@@ -1,0 +1,18 @@
+# Which steps run at the same time, and where do they meet?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+layout: hierarchical
+direction: right
+build: Build
+tests: Tests
+scan: "Security scan"
+lint: Lint
+publish: Publish {style.stroke-width: 4}
+build -> tests -> publish
+build -> scan -> publish
+build -> lint -> publish

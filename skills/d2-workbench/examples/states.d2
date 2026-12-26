@@ -1,0 +1,19 @@
+# Which states can one thing be in, and what moves it between them?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+direction: right
+
+draft: Draft
+review: "In review" {style.stroke-width: 4}
+published: Published
+archived: Archived {style.stroke-dash: 4}
+
+draft -> review: submit {style.stroke-width: 4}
+review -> draft: "request changes" {style.stroke-dash: 4}
+review -> published: approve {style.stroke-width: 4}
+published -> archived: "after 2 years" {style.stroke-dash: 4}

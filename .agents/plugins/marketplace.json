@@ -1,0 +1,20 @@
+{
+  "name": "d2-workbench",
+  "interface": {
+    "displayName": "D2 Workbench"
+  },
+  "plugins": [
+    {
+      "name": "d2-workbench",
+      "source": {
+        "source": "local",
+        "path": "./skills"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

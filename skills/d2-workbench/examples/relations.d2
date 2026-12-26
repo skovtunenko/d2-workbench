@@ -1,0 +1,19 @@
+# How many of one thing belong to another one?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+direction: right
+library: Library
+book: Book
+copy: Copy
+loan: Loan {style.stroke-width: 4}
+reader: Reader
+
+library <-> copy: owns {source-arrowhead.shape: cf-one-required; target-arrowhead.shape: cf-many}
+book <-> copy: "exists as" {source-arrowhead.shape: cf-one-required; target-arrowhead.shape: cf-many}
+copy <-> loan: "is lent in" {source-arrowhead.shape: cf-one-required; target-arrowhead.shape: cf-many}
+reader <-> loan: "signs for" {source-arrowhead.shape: cf-one-required; target-arrowhead.shape: cf-many}
