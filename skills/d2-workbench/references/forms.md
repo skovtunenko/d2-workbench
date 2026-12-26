@@ -8,7 +8,7 @@ Open the example of the row and take its construction, not only its look: the ex
 | --- | --- | --- |
 | **Parts** | | |
 | X consists of A, B, C, and they depend on each other | containers and connections | [structure](../examples/structure.d2) |
-| X divides into kinds, and these into kinds | a tree with ELK | [hierarchy](../examples/hierarchy.d2) |
+| X divides into kinds, and these into kinds | `layout: hierarchical` | [hierarchy](../examples/hierarchy.d2) |
 | each level stands on the one below | a grid of one column, each row a grid of one row | [stack](../examples/stack.d2) |
 | everything goes through X | `layout: cycle {center: x}` | [hub](../examples/hub.d2) |
 | X takes 25 of 60 | a grid with `widths` in proportion and `gap: 0`; to compare two wholes, one bar below the other at the same scale, with `_` for the missing rest | [scale](../examples/scale.d2) |
@@ -33,7 +33,7 @@ Open the example of the row and take its construction, not only its look: the ex
 | if yes, take A; if no, ask the next question | `layout: hierarchical`, diamonds with ports for "yes" and "no" | [decision](../examples/decision.d2) |
 | A is better at this, B at that | a table: a grid map with rows, columns, and colored verdicts | [comparison](../examples/comparison.d2) |
 | it was so, now it is so | two containers above each other, `gone` and `new` classes | [change](../examples/change.d2) |
-| more A gives less B | a graph with ELK, the result on the right; with more than three levels, a grid map | [causes](../examples/causes.d2) |
+| more A gives less B | a graph, the result on the right; with more than three levels, a grid map | [causes](../examples/causes.d2) |
 | X is true because of A, although B | evidence, reasons, and objections that point at the claim | [argument](../examples/argument.d2) |
 | **Words in the picture** | | |
 | a step runs this code, or follows this rule, and the reader must see its words | a block of code and a block of Markdown beside the step, joined to it with `--` | [explained](../examples/explained.d2) |

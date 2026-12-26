@@ -9,7 +9,7 @@ import {copiesFor} from "./d2-icons.mjs";
 
 export const FORMATS = ["svg", "png", "pdf", "gif"];
 const FPS = 10;
-const SIGNS = {amp: "&", lt: "<", gt: ">", "#34": '"', "#39": "'"}; // as the engine writes them in an attribute
+const SIGN_OF_ENTITY_IN_ENGINE_ATTRIBUTE = {amp: "&", lt: "<", gt: ">", "#34": '"', "#39": "'"};
 
 /** The engine gives boards of different sizes one frame and leaves the rest of it empty: the frame gets the color of the first board. */
 function framed(svg) {
@@ -18,10 +18,8 @@ function framed(svg) {
   return color && !svg.includes("prefers-color-scheme") ? svg.replace("<svg ", `<svg style="background: ${color}" `) : svg;
 }
 
-/** The names in a board's path without their quotes: the engine writes the board layers."shape" as layers.shape in a link, and puts a name that holds " in single quotes. */
 const namesIn = (path) => [...path.matchAll(/'((?:[^']|'')*)'|"((?:\\.|[^"\\])*)"|[^.]+/g)].map(([bare, single, double]) => single?.replaceAll("''", "'") ?? double?.replace(/\\(.)/g, "$1") ?? bare).join("\0");
 
-/** Gives each picture the name of its file, without the ending. Boards whose names differ only in signs or in case get different names. */
 export function namer() {
   const used = new Set();
   return (n, board) => {
@@ -33,17 +31,14 @@ export function namer() {
   };
 }
 
-/** {pictures: [{key, board, name, svg}], errors}: the SVG of every board, or with `animate` one SVG for a diagram with boards, which shows each board for that many milliseconds. `icons` are those that a page brings with it. */
 export async function drawAll(d2, diagrams, {file, animate = 0, icons = {}}) {
   const pictures = [], errors = [], nameOf = namer();
   for (const [n, {key, source, line}] of diagrams.entries()) try {
     const compiled = await d2.compile(source, optionsFor(source, "")), copies = {...icons, ...copiesFor(compiled)}, boards = boardsOf(compiled.diagram), plays = animate > 0 && boards.length > 1;
     const names = new Map((plays ? [""] : boards).map((board) => [board, nameOf(n, board)])), files = new Map([...names].map(([board, name]) => [namesIn(board), name]));
     for (const [board, name] of names) {
-      // 0 also turns off an interval that the text of the diagram sets: one board alone does not play
       const svg = withIcons(await d2.renderSVG(source, {...optionsFor(source, board), target: plays ? "*" : board, animateInterval: plays ? animate : 0}), copies);
-      // the engine links to a board as "root.layers.x"; here each board is a file beside this one
-      pictures.push({key, board, name, svg: (plays ? framed(svg) : svg).replace(/href="root(?:\.([^"]*))?"/g, (link, path = "") => { const to = files.get(namesIn(path.replace(/&(amp|lt|gt|#34|#39);/g, (_, sign) => SIGNS[sign]))); return to ? `href="${encodeURIComponent(to)}.svg"` : link; })});
+      pictures.push({key, board, name, svg: (plays ? framed(svg) : svg).replace(/href="root(?:\.([^"]*))?"/g, (link, path = "") => { const to = files.get(namesIn(path.replace(/&(amp|lt|gt|#34|#39);/g, (_, sign) => SIGN_OF_ENTITY_IN_ENGINE_ATTRIBUTE[sign]))); return to ? `href="${encodeURIComponent(to)}.svg"` : link; })});
     }
   } catch (error) { errors.push(...problemsOf(error).map(({from, message}) => `${file}:${line + (from?.[0] ?? 0)}: ${message}${key ? ` (diagram "${key}")` : ""}`)); }
   return {pictures, errors};
@@ -60,7 +55,6 @@ function gifOf(frames) {
   } finally { rmSync(folder, {recursive: true, force: true}); }
 }
 
-/** The pictures as files of a format, [bytes], or null when the browser did not run. With `single`, one PDF holds them all. */
 export const inChrome = (chrome, pictures, format, animate, single) => withPage(chrome, async (page) => {
   if (single) return [await page.pdf(pictures.map((it) => it.svg))];
   const files = [];

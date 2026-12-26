@@ -75,7 +75,7 @@ test("the studio as a person uses it", {timeout: 240_000, skip}, async (t) => {
 
     const THREE = `# T\n\nIntro.\n\n## One\n\n${block(`${SET}a\n`)}\n## Two\n\nWords.\n\n${block(`${SET}b\n`)}\n## Three\n\n${block(`${SET}c\n`)}\nEnd.\n`, NOTES = [note("1", "One"), note("2", "Two", "b"), note("3", "Three"), note("4", "Two")];
     const HISTORY = `(H.$("#open-history").click(), H.wait(200).then(() => H.all("#history-list .what").map((it) => it.textContent)))`;
-    await probe("a diagram is deleted with its notes, and Undo brings back all of it", THREE, async () => {
+    await probe("a diagram is deleted with its notes, also after a reload and in a saved copy, and Undo brings back all of it", THREE, async () => {
       const before = await run("H.page()"), away = {keys: ["One", "Three"], prose: [before.prose[0], "\n\n## Two\n\nWords.\n\n## Three\n\n", before.prose[3]], notes: [["1", "One"], ["3", "Three"]], state: "Kept in this browser"};
       assert.equal(before.state, "No changes");
       await run('d2Studio.go(1).then(() => { H.tile(1, "Delete diagram"); return H.until(() => d2Studio.ui.places.has("c")); })');
@@ -91,7 +91,6 @@ test("the studio as a person uses it", {timeout: 240_000, skip}, async (t) => {
       assert.deepEqual(await run("H.page()"), away);
       assert.deepEqual(await run(HISTORY), ["The text as it was built", "Deleted “Two”"]);
       await run('H.$("#history").hidePopover()');
-      // a reload and a saved copy keep it deleted, and the page still knows the text that it was built with
       await show();
       assert.deepEqual(await run("H.page()"), away);
       const saved = dataOf(await run("d2Studio.studioNow()"));
@@ -182,14 +181,13 @@ test("the studio as a person uses it", {timeout: 240_000, skip}, async (t) => {
 
     const ABOUT = `${SET}cache: Cache\ndb\ncache -> db: reads\ncache -> db: writes\ncache.style.fill: "#FFF4CC"\ncache.shape: cylinder\ncache.label: Store\ncache.part\n(cache -> db)[1].style.animated: true\nbox: {\n  cache\n}\n`, rowOf = (text) => ABOUT.split("\n").indexOf(text);
     await probe("each statement about the selection has its line to the sheet, beside the sheet and under it", `# T\n\n${block(ABOUT)}`, async () => {
-      // the first row of the text that a band stands on, for each lead of the selection
-      const leads = (id) => run(`d2Studio.select(${JSON.stringify(id)}); H.wait(200).then(() => d2Studio.ui.leads.filter((it) => it.kind === "own").map((it) => H.one().editor.lineAt(it.y)))`), bands = () => run('H.all("#bands .band.own").length'), drawn = () => run('H.all("#leaders path.lead.own").length');
-      assert.deepEqual([await leads("cache"), await bands(), await drawn()], [[rowOf("cache: Cache"), rowOf('cache.style.fill: "#FFF4CC"')], 4, 2], "lines that follow one another have one lead");
+      const firstRowOfEachLead = (id) => run(`d2Studio.select(${JSON.stringify(id)}); H.wait(200).then(() => d2Studio.ui.leads.filter((it) => it.kind === "own").map((it) => H.one().editor.lineAt(it.y)))`), bands = () => run('H.all("#bands .band.own").length'), drawn = () => run('H.all("#leaders path.lead.own").length');
+      assert.deepEqual([await firstRowOfEachLead("cache"), await bands(), await drawn()], [[rowOf("cache: Cache"), rowOf('cache.style.fill: "#FFF4CC"')], 4, 2], "lines that follow one another have one lead");
       assert.deepEqual(await run('H.all("#bands .band.own").map((it) => { const box = it.getBoundingClientRect(); return H.one().editor.lineAt(box.top + box.height / 2); })'), ["cache: Cache", 'cache.style.fill: "#FFF4CC"', "cache.shape: cylinder", "cache.label: Store"].map(rowOf), "each band stands on its line");
-      assert.deepEqual([await leads("(cache -> db)[1]"), await bands()], [[rowOf("cache -> db: writes"), rowOf("(cache -> db)[1].style.animated: true")], 2]);
-      assert.deepEqual([await leads("(cache -> db)[0]"), await bands()], [[rowOf("cache -> db: reads")], 1]);
+      assert.deepEqual([await firstRowOfEachLead("(cache -> db)[1]"), await bands()], [[rowOf("cache -> db: writes"), rowOf("(cache -> db)[1].style.animated: true")], 2]);
+      assert.deepEqual([await firstRowOfEachLead("(cache -> db)[0]"), await bands()], [[rowOf("cache -> db: reads")], 1]);
       await run('H.$("#turn").click(); H.wait(300)');
-      assert.equal((await leads("cache")).length > 0 && await drawn() > 0, true, "the text under the sheet");
+      assert.equal((await firstRowOfEachLead("cache")).length > 0 && await drawn() > 0, true, "the text under the sheet");
       assert.deepEqual(await run('(() => { const edge = H.$("#stage").getBoundingClientRect().bottom; return d2Studio.ui.leads.every((it) => it.y > edge && it.x > 0 && it.x < innerWidth); })()'), true);
       await run('H.$("#turn").click()');
     });

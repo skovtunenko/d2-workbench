@@ -13,7 +13,7 @@ const {settingsBlock} = await import(skillUrl("assets/page-lib.js"));
 const {parseConcept} = await import(skillUrl("scripts/lib/concept.mjs"));
 const {dataFor, pageOf} = await import(skillUrl("scripts/lib/page.mjs"));
 
-const SET = settingsBlock({"layout-engine": "dagre", theme: 0, sketch: false}), block = (text) => `\`\`\`d2\n${text}\`\`\`\n`;
+const SET = settingsBlock({"layout-engine": "tala", theme: 0, sketch: false}), block = (text) => `\`\`\`d2\n${text}\`\`\`\n`;
 const pageFrom = (markdown, comments = []) => pageOf(dataFor(parseConcept(markdown, "c"), {name: "c", comments}));
 const READY = "globalThis.d2Studio && document.querySelector('#pic [data-block]')";
 const HELPERS = `globalThis.H = {errors: [], blocked: [], $: (text) => document.querySelector(text), wait: (ms) => new Promise((done) => setTimeout(done, ms)), one: () => d2Studio.doc.diagrams[d2Studio.ui.n],
@@ -28,7 +28,6 @@ test("what the review of the page found stays fixed", {timeout: 180_000, skip}, 
   writeFileSync(file, pageFrom(`# T\n\n${block("a\n")}`));
   const page = await open(url, dir, READY, "1440,900"), {run, keys} = page;
   const show = async (html) => { writeFileSync(file, html); await run("globalThis.onbeforeunload = null"); await page.go(url); await run(HELPERS); };
-  /** One defect on a page of its own. */
   const probe = (name, markdown, check, comments) => t.test(name, async () => { await run("localStorage.clear()"); await show(pageFrom(markdown, comments)); await check(); assert.deepEqual(await run("H.errors"), []); });
   try {
     await probe("the actions on an arrow act on it also after one of its twins is gone", `# T\n\n## One\n\n${block(`${SET}a\nb\na -> b: first\na -> b: second\na -> b: third\na -> b: fourth\n`)}`, async () => {
@@ -64,7 +63,7 @@ test("what the review of the page found stays fixed", {timeout: 180_000, skip}, 
     });
 
     const FIRST = `# T\n\n## One\n\n${block(`${SET}a\n`)}\n## Two\n\n${block(`${SET}b\n`)}\nEnd.\n`, SECOND = FIRST.replace("# T", "# T2").replace("\nb\n", "\nb\nagent\n");
-    await probe("a page that is built again opens the changes that the browser keeps of the earlier one", FIRST, async () => {
+    await probe("a page that is built again opens the changes that the browser keeps of the earlier one, from the message and from the panel", FIRST, async () => {
       await run(`d2Studio.act('a.label: "mine"')`);
       await run('H.$("#note-text").value = "my note"; H.$("#composer").requestSubmit()');
       await run("H.words(2, () => 'My end.')");
@@ -75,7 +74,6 @@ test("what the review of the page found stays fixed", {timeout: 180_000, skip}, 
       assert.equal(await run("H.$('#state-text').textContent"), "No changes");
       const mine = () => run("[d2Studio.doc.diagrams.map((it) => it.source.split('\\n').slice(7).join('|')), d2Studio.doc.comments.map((it) => it.text), d2Studio.doc.title, d2Studio.doc.prose.at(-1).trim(), H.$('#state-text').textContent]");
       const before = await mine();
-      // the message goes, and the panel has the same offer
       await run("H.$('#toast').className = ''; H.$('#state').click(); H.wait(100)");
       assert.match(await run("H.$('#older-list').textContent"), /2 diagrams, 1 note/);
       await run("H.named('Open them', H.$('#older')).click(); H.until(() => d2Studio.doc.comments.length)");
@@ -115,11 +113,11 @@ test("what the review of the page found stays fixed", {timeout: 180_000, skip}, 
       for (const out of ["studioNow", "pageNow"]) assert.equal((await run(`d2Studio.${out}()`)).split(rule).length, 2, out);
     });
 
-    const VARS = 'vars: {\n  t: 3\n  d2-config: {\n    layout-engine: dagre\n    theme: ${t}\n    sketch: false\n  }\n}\na\n';
+    const VARS = 'vars: {\n  t: 3\n  d2-config: {\n    layout-engine: tala\n    theme: ${t}\n    sketch: false\n  }\n}\na\n';
     await probe("Apply to all gives the values that D2 used, and leaves the open diagram as it is", `# T\n\n## One\n\n${block(VARS)}\n## Two\n\n${block(`${SET}b\n`)}`, async () => {
       assert.equal(await run("H.$('#open-style').click(), H.until(() => H.$('#themes [aria-pressed=true]')).then(() => H.$('#themes [aria-pressed=true]').value)"), "3");
       await run("d2Studio.applyAll()");
-      assert.deepEqual(await run("d2Studio.doc.diagrams.map((it) => it.source)"), [VARS, `${settingsBlock({"layout-engine": "dagre", theme: 3, sketch: false})}b\n`]);
+      assert.deepEqual(await run("d2Studio.doc.diagrams.map((it) => it.source)"), [VARS, `${settingsBlock({"layout-engine": "tala", theme: 3, sketch: false})}b\n`]);
       await run("H.named('Undo', H.$('#toast')).click(); H.until(() => d2Studio.doc.diagrams[1].source.includes('theme: 0'))");
       assert.deepEqual(await run("d2Studio.doc.diagrams.map((it) => it.source)"), [VARS, `${SET}b\n`]);
     });

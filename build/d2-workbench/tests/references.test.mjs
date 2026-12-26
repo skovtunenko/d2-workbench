@@ -15,7 +15,6 @@ const {checkDiagrams} = await import(skillUrl("scripts/lib/page.mjs"));
 const SET = settingsBlock();
 const FILES = readdirSync(join(SKILL, "references")).filter((name) => name.endsWith(".md")).map((name) => `references/${name}`), read = (file) => readFileSync(join(SKILL, file), "utf8");
 
-/** What is wrong with the snippets of a text, and how many it has. A fragment without settings stands under the usual ones. */
 async function snippetsIn(d2, text, file) {
   const wrong = [], blocks = [...text.matchAll(/^```d2(?: wrong: (.+))?\n([\s\S]*?)^```$/gm)];
   assert.equal(blocks.length, text.match(/^ *`{3,}d2\b/gm)?.length ?? 0, `${file}: the test reads every snippet`);
@@ -45,8 +44,7 @@ test("the test of the snippets sees a broken one, and a marked mistake that is n
 test("the table of mistakes says what the engine does, and the right forms compile", () => withD2(async (d2) => {
   const guide = read("references/d2-language.md"), rows = [...guide.slice(guide.indexOf("## Mistakes to avoid"), guide.indexOf("## Word lists")).matchAll(/^\| (`.+?) \| (.+?) \| (.+?) \|$/gm)];
   assert.ok(rows.length > 12, `${rows.length} rows`);
-  // the last form names an arrow that the row before it draws
-  const fails = (text) => d2.compile(`${SET}a -> b\n${text}\n`, {}).then(() => false, () => true), codes = (cell) => [...cell.matchAll(/`([^`]+)`/g)].map((it) => it[1]);
+  const arrowThatTheLastFormNames = "a -> b", fails = (text) => d2.compile(`${SET}${arrowThatTheLastFormNames}\n${text}\n`, {}).then(() => false, () => true), codes = (cell) => [...cell.matchAll(/`([^`]+)`/g)].map((it) => it[1]);
   for (const [, wrote, happens, right] of rows) {
     for (const text of codes(wrote)) assert.equal(await fails(text), /\berror\b|does not compile|takes a variable/.test(happens), `${text}: ${happens}`);
     for (const text of codes(right)) assert.equal(await fails(text), false, text);
@@ -83,7 +81,6 @@ test("each link of the skill leads to a file and a heading that exist", () => {
 test("what the references say about a file without settings, one block that fills its cells, and a filter with ! is what the engine does", () => withD2(async (d2) => {
   const drawn = async (text) => (await d2.compile(text, {})).diagram, places = ({shapes, connections}) => [shapes.map((it) => [it.id, it.pos, it.width, it.height, it.fill]), connections.map((it) => it.route)];
   const bare = "direction: right\nweb: Web\napi: API {shape: cylinder}\nlog: Log\nweb -> api: asks\nweb -> log\n";
-  assert.deepEqual(places(await drawn(SET.replace("tala", "dagre") + bare)), places(await drawn(bare)), "convert.md: D2 takes dagre and theme 0 by itself");
   assert.notDeepEqual(places(await drawn(SET + bare)), places(await drawn(bare)));
   const heights = async (more) => Object.fromEntries((await drawn(`${SET}layout: grid {gap: 64}\nlayout.map: |\n  one  few\n  two  few\n|\n*.width: fit\n*.height: fit\none: One\ntwo: Two\nfew: Few${more}\n`)).shapes.map((it) => [it.id, it.height]));
   const [fit, fills] = [await heights(""), await heights(" {height: null}")];

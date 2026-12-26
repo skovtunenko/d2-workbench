@@ -16,13 +16,11 @@ const COMMAND = join(SKILL, "scripts/workbench.mjs");
 const runWith = (env, ...args) => { const {status, stdout, stderr} = spawnSync(process.execPath, [COMMAND, ...args], {encoding: "utf8", env: {...process.env, ...env}, timeout: 90_000}); return {status, out: stdout + stderr}; };
 const run = (...args) => runWith({}, ...args);
 const done = (...args) => { const {status, out} = run(...args); assert.equal(status, 0, out); return out; };
-const HEAD = "vars: {\n  d2-config: {\n    layout-engine: tala\n    theme: 0\n    sketch: false\n  }\n}\ndirection: right\n"; // 8 lines
+const HEAD = "vars: {\n  d2-config: {\n    layout-engine: tala\n    theme: 0\n    sketch: false\n  }\n}\ndirection: right\n";
 const PLAIN = `${HEAD}a: Alpha\nb: Beta\na -> b: go\n`, TYPO = `${HEAD}orders\nshop\norders -> shpo\n`;
 const BOARDS = `${HEAD}a: Alpha {\n  link: layers.inner\n}\nlayers: {\n  inner: {\n    c: Gamma\n  }\n}\nsteps: {\n  one: {\n    b: Beta\n  }\n}\n`;
 const MD = `# Title\n\n## Plain\n\n\`\`\`d2\n${PLAIN}\`\`\`\n\n## Boards\n\n\`\`\`d2\n${BOARDS}\`\`\`\n`;
-/** Runs `work` in a folder of its own; `write(name, text)` gives the path of a new file there. */
 const inFolder = (work) => { const dir = mkdtempSync(join(tmpdir(), "d2-export-test-")); try { return work(dir, (name, text) => { const path = join(dir, name); writeFileSync(path, text); return path; }); } finally { rmSync(dir, {recursive: true, force: true}); } };
-/** A folder of its own for `work`, which ends later. */
 const inFolderLater = async (work) => { const dir = mkdtempSync(join(tmpdir(), "d2-export-test-")); try { return await work(dir, (name, text) => { const path = join(dir, name); writeFileSync(path, text); return path; }); } finally { rmSync(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); } };
 const sizeOf = (svg) => /viewBox="0 0 (\d+) (\d+)"/.exec(svg).slice(1).map(Number);
 
@@ -37,7 +35,7 @@ test("svg: one file for each diagram and each board, without a browser", () => i
   assert.deepEqual(readdirSync(join(dir, "deep", "out")), ["1.svg"]);
 }));
 
-test("svg --animate: a diagram with boards becomes one picture that plays them", () => inFolder((dir, write) => {
+test("svg --animate: a diagram with boards becomes one picture that plays them, and an interval in its text does not make each board play alone", () => inFolder((dir, write) => {
   done("export", write("c.md", MD), "--format", "svg", "--animate", "700", "-o", join(dir, "out"));
   assert.deepEqual(readdirSync(join(dir, "out")).sort(), ["1.svg", "2.svg"]);
   const [still, plays] = ["1.svg", "2.svg"].map((name) => readFileSync(join(dir, "out", name), "utf8"));
@@ -46,7 +44,6 @@ test("svg --animate: a diagram with boards becomes one picture that plays them",
   assert.doesNotMatch(still, /d2Transition/);
   done("export", write("dark.d2", BOARDS.replace("theme: 0", "theme: 200")), "--format", "svg", "--animate", "700");
   assert.match(readFileSync(join(dir, "dark-svg", "1.svg"), "utf8"), /^<svg style="background: #1E1E2E" /, "the frame around a smaller board has the color of the theme");
-  // an interval in the text of a diagram does not make each board of it play alone
   done("export", write("own.d2", BOARDS.replace("    theme: 0\n", "    theme: 0\n    animate-interval: 900ms\n")), "--format", "svg");
   for (const name of readdirSync(join(dir, "own-svg"))) assert.doesNotMatch(readFileSync(join(dir, "own-svg", name), "utf8"), /d2Transition/, name);
 }));
@@ -63,10 +60,9 @@ test("svg --animate: a link to a board stops the round and shows that board", {t
   } finally { await page.close(); }
 }));
 
-test("a page gives the reader's texts", () => inFolder((dir, write) => {
+test("a page gives the reader's texts, also with a block that nobody declared", () => inFolder((dir, write) => {
   done("build", write("c.md", MD));
   const page = join(dir, "c.html"), html = readFileSync(page, "utf8");
-  // the reader may draw a block that nobody declared
   const reader = write("reader.html", html.replace('"source":"' + JSON.stringify(PLAIN).slice(1), '"source":"' + JSON.stringify(PLAIN.replace("Beta", "Delta") + "b -> extra\n").slice(1)));
   assert.notEqual(readFileSync(reader, "utf8"), html);
   done("export", reader, "--format", "svg");
@@ -122,8 +118,7 @@ test("png and pdf: as large as the diagram, with its background", {timeout: 120_
   }
 }));
 
-test("pdf --single: one file with a page for each diagram and board, in their order, each as large as its picture and whole", {timeout: 120_000, skip}, () => inFolder((dir, write) => {
-  // the last picture is wider than the pages before it
+test("pdf --single: one file with a page for each diagram and board, in their order, each as large as its picture and whole, and a second run writes over it", {timeout: 120_000, skip}, () => inFolder((dir, write) => {
   const text = (color) => `${MD}\n## Wide\n\n\`\`\`d2\n${HEAD}${Array.from({length: 8}, (_, n) => `b${n}: "Block number ${n}"`).join("\n")}\nb0 -> b1 -> b2 -> b3 -> b4 -> b5 -> b6 -> b7\nb7.style.fill: ${color}\n\`\`\`\n`;
   const pdfOf = (color, ...more) => { done("export", write(`${color}.md`, text(color)), "--format", "pdf", "--single", "-o", join(dir, color), ...more); return readFileSync(join(dir, color, "all.pdf"), "latin1").replace(/\(D:\d[^)]*\)/g, ""); };
   const [red, blue] = ["red", "blue"].map((color) => pdfOf(color));
@@ -133,7 +128,7 @@ test("pdf --single: one file with a page for each diagram and board, in their or
   sizes.forEach((size, n) => size.forEach((side, i) => assert.ok(Math.abs(boxes[n][i] - side * 0.75) < 1, `page ${n + 1}: ${boxes[n]} for ${size}`)));
   assert.ok(sizes[4][0] > 2 * sizes[0][0]);
   assert.notEqual(red, blue, "the last block of the wide page is in the file");
-  pdfOf("red"); // a second run writes over its own file
+  pdfOf("red");
   assert.deepEqual(readdirSync(join(dir, "red")), ["all.pdf"]);
 }));
 

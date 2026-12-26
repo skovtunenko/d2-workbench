@@ -3,7 +3,6 @@
 
 set -euo pipefail
 
-# Browser tests skip without Chrome, unless CI or D2_WORKBENCH_BROWSER=required makes Chrome mandatory.
 tests=build/d2-workbench/tests
 # Three files have time budgets. They run after the others, one file at a time: beside the other Chrome tests a small CI runner fails a budget.
 timed="$tests/vim.test.mjs $tests/md-pane.test.mjs $tests/d2-pane.test.mjs"

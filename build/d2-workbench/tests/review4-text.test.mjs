@@ -13,45 +13,27 @@ const {withD2} = await import(skillUrl("scripts/lib/engine.mjs"));
 const {checkDiagrams} = await import(skillUrl("scripts/lib/page.mjs"));
 
 const read = (file) => readFileSync(join(SKILL, file), "utf8"), beside = (file) => new URL(`../${file}`, import.meta.url), flow = readFileSync(beside("flow.kdl"), "utf8");
-const SET = settingsBlock(), withEngine = (engine) => SET.replace("layout-engine: tala", `layout-engine: ${engine}`);
-/** The part of a text from one mark to the next one. */
+const SET = settingsBlock();
 const between = (text, from, to) => { const start = text.indexOf(from), end = text.indexOf(to, start + from.length); assert.ok(start >= 0 && end > start, `${from} … ${to}`); return text.slice(start, end); };
 const folder = () => mkdtempSync(join(tmpdir(), "d2-workbench-test-"));
 const run = (...args) => { const {status, stdout, stderr} = spawnSync(process.execPath, [join(SKILL, "scripts/workbench.mjs"), ...args], {encoding: "utf8"}); return {status, out: stdout + stderr}; };
 const written = (name, text) => { const file = join(folder(), name); writeFileSync(file, text); return file; };
 
-test("D2 takes tala by itself for a cycle, a hierarchical, and an orthogonal layout, and dagre for the rest, and three places of the text say so", async () => {
-  const flat = "a: A\nb: B\nc: C\na -> b\na -> c\nb -> c\n";
-  await withD2(async (d2) => {
-    const places = async (text) => (await d2.compile(text, {})).diagram.shapes.map(({id, pos}) => [id, pos.x, pos.y]);
-    assert.deepEqual(await places(flat), await places(withEngine("dagre") + flat));
-    assert.notDeepEqual(await places(flat), await places(SET + flat), "dagre and tala differ on this input");
-    for (const layout of ["cycle", "hierarchical", "orthogonal"]) for (const [where, body] of [["the diagram", `layout: ${layout}\n${flat}`], ["a container", `${flat}box: Box {\n  layout: ${layout}\n  d: D\n  e: E\n  d -> e\n}\n`], ["a board", `${flat}layers: {\n  more: {\n    layout: ${layout}\n    d: D\n    e: E\n    d -> e\n  }\n}\n`]]) {
-      assert.deepEqual(await places(body), await places(SET + body), `${layout} in ${where}`);
-      for (const engine of ["dagre", "elk"]) await assert.rejects(places(withEngine(engine) + body), new RegExp(`layout: ${layout} requires TALA, but "${engine}" was selected`));
-    }
-  });
-  assert.match(read("references/convert.md"), /the engine that D2 takes by itself, so the picture stays as the user knows it: `tala` when the diagram, a container, or a board has `layout: cycle`, `layout: hierarchical`, or `layout: orthogonal`, else `dagre`/);
-  assert.match(read("references/d2-language.md"), /A diagram with `layout: cycle`, `hierarchical`, or `orthogonal`, also in one container or board, is the exception: D2 takes `tala` for it/);
-  assert.match(read("references/d2-layout.md"), /where D2 alone takes `dagre`, and `tala` only for a diagram with `layout: cycle`, `hierarchical`, or `orthogonal`/);
-});
-
-test("shape: hierarchy is layout: hierarchical under tala and nothing under dagre and elk, and the table of old notation says what to write", async () => {
+test("shape: hierarchy is layout: hierarchical, and the table of old notation says what to write", async () => {
   const tree = "a: A\nb: B\nc: C\nd: D\ne: E\na -> b\na -> c\nb -> d\nc -> e\nd -> e\ne -> a\n", inside = (line) => `box: Box {\n${line}${tree}}\n`;
   await withD2(async (d2) => {
     const places = async (text) => (await d2.compile(text, {})).diagram.shapes.map(({id, pos}) => [id, pos.x, pos.y]);
     for (const at of [(line) => line + tree, inside]) {
       assert.deepEqual(await places(SET + at("shape: hierarchy\n")), await places(SET + at("layout: hierarchical\n")));
-      for (const set of ["", withEngine("dagre"), withEngine("elk")]) assert.deepEqual(await places(set + at("shape: hierarchy\n")), await places(set + at("")));
     }
   });
-  assert.match(read("references/convert.md"), /^\| `shape: hierarchy` \| with `tala`, `layout: hierarchical`; with `dagre` or `elk`, remove the line, which does nothing there \| a warning \|$/m);
+  assert.match(read("references/convert.md"), /^\| `shape: hierarchy` \| `layout: hierarchical` \| a warning \|$/m);
 });
 
 test("export refuses a file without its settings, and Review says which copy gives the picture", () => {
   const file = written("bare.d2", "a: A\nb: B\na -> b\n"), {status, out} = run("export", file, "--format", "svg");
   assert.equal(status, 1);
-  assert.match(out, /does not set layout-engine and theme/);
+  assert.match(out, /write layout-engine: tala and a theme/);
   assert.equal(existsSync(file.replace(/\.d2$/, "-svg")), false, "no file is written");
   const review = between(read("SKILL.md"), "## Review\n", "## Animate\n");
   assert.match(review, /When `export` refuses the file, export a copy that has the corrections you propose, as \[Export diagrams\]\(references\/export\.md\) says for a D2 file from elsewhere, and say so/);
@@ -63,7 +45,7 @@ test("an error of D2 hides the undeclared blocks and classes of its diagram, not
   const whole = run("check", written("a.d2", body)), cut = run("check", written("b.d2", body + bad));
   assert.deepEqual([whole.status, cut.status], [1, 1]);
   assert.match(cut.out, /direction must be one of/);
-  assert.match(cut.out, /does not set layout-engine and theme/, "the settings block is still checked");
+  assert.match(cut.out, /write layout-engine: tala and a theme/, "the settings block is still checked");
   for (const finding of hidden) { assert.match(whole.out, finding); assert.doesNotMatch(cut.out, finding); }
   const two = run("check", written("c.md", `# T\n\n## One\n\n\`\`\`d2\n${bad}\`\`\`\n\n## Two\n\n\`\`\`d2\n${body}\`\`\`\n`));
   for (const finding of hidden) assert.match(two.out, finding, "the next diagram gets all its checks");
@@ -85,21 +67,21 @@ test("a second export leaves the picture of a board that is gone and the files o
   assert.match(read("references/export.md"), /`export` prints each file that it writes and leaves the older pictures in the folder: those of a board that you renamed or removed, and those of an export with other options, such as the still files beside one of `--animate`\. Delete each older picture that the reply does not name, or export into a new folder with `-o`/);
 });
 
-test("which strip of twelve blocks falls below 9 px depends on the engine, the direction, and the names, as the layout reference says", async () => {
+test("which strip of twelve blocks falls below 9 px depends on the direction and the names, as the layout reference says", async () => {
   const words = "Ask Price Send Sign Plan Build Test Hand Pay File Close Rate".split(" ");
-  const strip = (engine, direction, names) => `${withEngine(engine)}direction: ${direction}\n${names.map((name, n) => `s${n}: ${name}\n`).join("")}${names.slice(1).map((_, n) => `s${n} -> s${n + 1}: then do it\n`).join("")}`;
+  const strip = (direction, names) => `${SET}direction: ${direction}\n${names.map((name, n) => `s${n}: ${name}\n`).join("")}${names.slice(1).map((_, n) => `s${n} -> s${n + 1}: then do it\n`).join("")}`;
   await withD2(async (d2) => {
     const small = async (...it) => (await checkDiagrams(d2, {diagrams: [{key: "", line: 1, source: strip(...it)}]}, {file: "strip"})).warnings.some((text) => /opens with labels/.test(text));
     const found = [];
-    for (const engine of ["tala", "elk", "dagre"]) for (const direction of ["right", "down"]) if (!await small(engine, direction, words)) found.push(`${engine} ${direction}`);
-    assert.deepEqual(found, ["tala right"], "the only strip of twelve words without the warning");
-    assert.equal(await small("tala", "right", words.map((it) => `${it} for the whole job`)), true, "and not with longer names");
+    for (const direction of ["right", "down"]) if (!await small(direction, words)) found.push(direction);
+    assert.deepEqual(found, ["right"], "the only strip of twelve words without the warning");
+    assert.equal(await small("right", words.map((it) => `${it} for the whole job`)), true, "and not with longer names");
     const long = Array.from({length: 8}, () => "Ask the owner for a quote for this job");
-    assert.deepEqual([await small("tala", "right", long), await small("tala", "down", long)], [true, false], "long names have larger labels downward");
+    assert.deepEqual([await small("right", long), await small("down", long)], [true, false], "long names have larger labels downward");
   });
   const text = read("references/d2-layout.md");
-  assert.match(text, /With `elk` and `dagre` in both directions, and with `tala` downward/);
-  assert.match(text, /`tala` with `direction: right` keeps them larger: twelve blocks of one word stay just above 9 px, and twelve with longer names do not/);
+  assert.match(text, /Downward, the labels are small early/);
+  assert.match(text, /`direction: right` keeps them larger: twelve blocks of one word stay just above 9 px, and twelve with longer names do not/);
   assert.match(text, /Blocks of one word have larger labels to the right, and blocks with long names downward/);
   assert.doesNotMatch(text, /only turns the strip|downward they are as small as to the right/);
 });
@@ -112,22 +94,8 @@ test("a title and a description each make the picture one image for a screen rea
     assert.match(await opening("description: D\n"), /role="img" aria-labelledby="[\w-]+-desc"/);
   });
   assert.match(read("references/d2-language.md"), /Leave `title` and `description` out: each one makes the whole picture one image for a screen reader/);
-  // the log of the sources is not in the public repository
-  if (existsSync(beside("UPSTREAM.md"))) assert.match(readFileSync(beside("UPSTREAM.md"), "utf8"), /with a title or a description, D2 sets `role="img"` on the whole picture/);
-});
-
-test("the reference on earlier pages starts on what a command shows today", () => {
-  const {status, out} = run("check", written("old.md", `---\ntheme: 3\n---\n\n# T\n\n## One\n\n\`\`\`d2\n${SET}a: A\n\`\`\`\n`));
-  assert.equal(status, 1);
-  assert.match(out, /each diagram has its own look now/);
-  const page = JSON.stringify({name: "c", title: "T", lang: "en", view: {theme: 3, layout: "elk", sketch: true}, prose: ["# T\n\n## One\n\n", "\n"], diagrams: [{key: "One", source: "a: A\n", built: "a: A\n"}], comments: [], built: {view: {theme: 3, layout: "elk", sketch: true}, prose: ["# T\n\n## One\n\n", "\n"], comments: [], head: ""}});
-  const html = written("old.html", `<script type="application/json" id="data">${page}</script>`), unpacked = run("unpack", html);
-  assert.equal(unpacked.status, 0, unpacked.out);
-  assert.match(readFileSync(html.replace(/html$/, "md"), "utf8"), /layout-engine: elk\n {4}theme: 3\n/, "the settings of the page stand in the diagram");
-  const first = read("references/earlier-pages.md").split("\n")[2];
-  assert.match(first, /when a command prints "each diagram has its own look now", or when the diagrams of an unpacked page have settings blocks that your concept file does not have/);
-  assert.doesNotMatch(first, /`unpack` says/);
-  assert.match(between(read("SKILL.md"), "## Revise\n", "## Review\n"), /or when the diagrams of an unpacked page have settings blocks that your concept file does not have, read \[references\/earlier-pages\.md\]/);
+  const sourcesLogNotInPublicRepository = beside("UPSTREAM.md");
+  if (existsSync(sourcesLogNotInPublicRepository)) assert.match(readFileSync(sourcesLogNotInPublicRepository, "utf8"), /with a title or a description, D2 sets `role="img"` on the whole picture/);
 });
 
 test("Export looks at every picture before the reply, and Animate says what to do without Chrome, in the flow as in the text", () => {

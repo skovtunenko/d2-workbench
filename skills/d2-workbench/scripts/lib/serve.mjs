@@ -24,13 +24,11 @@ async function bodyOf(request) {
   try { return JSON.parse(Buffer.concat(chunks).toString("utf8")) ?? {}; } catch { throw new Refusal(400, "the request is not JSON"); }
 }
 
-/** Starts the server for `file` on 127.0.0.1; `port` 0 takes a free one. Resolves to {url, close}. The url holds a random token. */
 export async function startServer(file, {port = 0} = {}) {
   const root = `/${randomBytes(16).toString("hex")}/`, notes = commentsFile(file), name = nameOf(file), pages = new Set();
   const read = () => ({text: readFileSync(file, "utf8"), notes: existsSync(notes) ? readFileSync(notes, "utf8") : ""});
-  for (const it of parseConcept(read().text, name).misplaced) console.warn(`warning: ${file}:${it.line}: ${it.message}`);
   // the state of the two files, one half for each: "<concept file>-<comments file>"
-  const revOf = ({text, notes}) => `${hashOf(text)}-${hashOf(notes)}`, rev = () => revOf(read());
+  const revOfTextAndNotes = ({text, notes}) => `${hashOf(text)}-${hashOf(notes)}`, rev = () => revOfTextAndNotes(read());
   const seen = {rev: rev()};
   const tell = () => { for (const page of pages) page.write(`data: ${seen.rev}\n\n`); };
   const look = () => { try { const now = rev(); if (now !== seen.rev) { seen.rev = now; tell(); } } catch { /* the file is away for a moment while an editor saves it */ } };
@@ -39,23 +37,21 @@ export async function startServer(file, {port = 0} = {}) {
   let engine = null, stop;
   const stopped = new Promise((done) => { stop = done; });
   const icons = async (diagrams) => (diagrams.some(({source}) => mayUse(source)) ? iconsFor(await (engine ??= new Promise((up, fail) => { withD2((d2) => { up(d2); return stopped; }).catch(fail); })), diagrams) : {});
-  const data = async () => { const now = read(), concept = parseConcept(now.text, name), comments = readComments(notes); return dataFor(concept, {name, comments, server: revOf(now), icons: await icons(concept.diagrams)}); };
+  const data = async () => { const now = read(), concept = parseConcept(now.text, name), comments = readComments(notes); return dataFor(concept, {name, comments, server: revOfTextAndNotes(now), icons: await icons(concept.diagrams)}); };
 
   // the two handlers read, compare, and write without a pause, so two requests cannot mix
   function commentsWith(changes) {
     if (!Array.isArray(changes) || !changes.every((it) => it && [it.from, it.to].every((one) => one === null || isComment(one)) && (it.from ?? it.to))) throw new Refusal(400, "not a change of a comment");
     return `${JSON.stringify(mergeComments(readComments(notes), changes), null, 2)}\n`;
   }
-  /** `changes` are those of the comments that go with this text only, as when a diagram leaves with its notes: the two files take both or none. */
   function save({rev, prose, sources, changes}) {
     const {text} = read(), {settings: {lang}, head} = parseConcept(text, name);
     if (![prose, sources].every((list) => Array.isArray(list) && list.every((it) => typeof it === "string")) || prose.length !== sources.length + 1) throw new Refusal(400, "not a page: it has one piece of text more than diagrams");
     if (String(rev).split("-")[0] !== hashOf(text)) throw new Refusal(409, "the file changed outside this page");
     const next = conceptText({lang, prose, diagrams: sources.map((source) => ({source})), built: {head}});
-    // the file must give the same page back
-    const back = parseConcept(next, name), same = (a, b) => a.length === b.length && a.every((text, n) => text === b[n]);
-    if (!same(back.prose, prose)) throw new Refusal(400, "a code block in the text is not closed, or a diagram stands inside one");
-    const comments = changes && commentsWith(changes); // it can refuse too: before the first file is written
+    const readBack = parseConcept(next, name), same = (a, b) => a.length === b.length && a.every((text, n) => text === b[n]);
+    if (!same(readBack.prose, prose)) throw new Refusal(400, "a code block in the text is not closed, or a diagram stands inside one");
+    const comments = changes && commentsWith(changes);
     writeAll([...(comments ? [[notes, comments]] : []), ...(next !== plain(text) ? [[file, inFormOf(text, next)]] : [])]);
   }
   const comment = ({changes}) => writeWhole(notes, commentsWith(changes));
@@ -85,7 +81,6 @@ export async function startServer(file, {port = 0} = {}) {
       const body = await bodyOf(request), was = rev().split("-");
       act(body);
       seen.rev = rev();
-      // a half that changed outside before this request keeps the page's old value: the page still has to show that change
       const now = String(body.rev).split("-").map((half, n) => (half === was[n] ? seen.rev.split("-")[n] : half)).join("-");
       json(200, {rev: now, ...(act === save && {icons: await icons(body.sources.map((source) => ({source})))})});
       tell();

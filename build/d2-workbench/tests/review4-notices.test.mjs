@@ -17,7 +17,7 @@ const {startServer} = await import(skillUrl("scripts/lib/serve.mjs"));
 
 const HOME = mkdtempSync(join(tmpdir(), "d2-review4-test-"));
 after(() => rmSync(HOME, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
-const SET = settingsBlock({"layout-engine": "dagre", theme: 0, sketch: false}), block = (text) => `\`\`\`d2\n${SET}${text}\n\`\`\`\n`;
+const SET = settingsBlock({"layout-engine": "tala", theme: 0, sketch: false}), block = (text) => `\`\`\`d2\n${SET}${text}\n\`\`\`\n`;
 const ICON = "https://icons.d2lang.com/dev%2Fpostgresql.svg", ICONS = {[ICON]: `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9"/></svg>').toString("base64")}`};
 const dataWith = (markdown, more) => dataFor(parseConcept(markdown, "c"), {name: "c", comments: [], ...more}), WITH_ICON = `# T\n\n${block(`a: A {icon: ${ICON}}`)}`;
 
@@ -27,10 +27,9 @@ test("the license list of a page with an icon names the source of the icons, the
   assert.deepEqual(rowOf(pageOf(dataWith(WITH_ICON, {icons: ICONS}))), [pin.source, pin.downloaded.slice(0, 10), notice]);
   assert.equal(rowOf(pageOf(dataWith("# T\n"))), undefined, "a page without an icon has nothing to say of them");
   assert.ok(rowOf(pageOf(dataWith("# T\n", {server: "a-b"}))), "a page of the local server can get an icon later, without a reload");
-  // a copy of the skill without the set still builds the page of another copy
-  const skill = join(HOME, "skill");
-  cpSync(SKILL, skill, {recursive: true, filter: (path) => !path.endsWith("_icons")});
-  const bare = await import(pathToFileURL(join(skill, "scripts/lib/page.mjs")).href);
+  const skillWithoutIcons = join(HOME, "skill");
+  cpSync(SKILL, skillWithoutIcons, {recursive: true, filter: (path) => !path.endsWith("_icons")});
+  const bare = await import(pathToFileURL(join(skillWithoutIcons, "scripts/lib/page.mjs")).href);
   assert.equal(rowOf(bare.pageOf(dataWith(WITH_ICON, {icons: ICONS}))), undefined);
 });
 
@@ -39,15 +38,14 @@ test("the page to read names the fonts and the icons that its pictures carry", {
   const write = (markdown, icons = {}) => writeFileSync(file, pageOf(dataWith(markdown, {icons})));
   write(WITH_ICON, ICONS);
   const page = await open(url, HOME, "globalThis.d2Studio");
-  /** The last line of the page to read, after its two links, and whether the page has a script or a button. */
-  const still = () => page.run(`d2Studio.pageNow().then((html) => { const page = new DOMParser().parseFromString(html, "text/html"); return [[...page.querySelector(".made").children].slice(2).map((it) => it.outerHTML), page.querySelectorAll("script, button").length]; })`);
+  const creditsAndCountOfControls = () => page.run(`d2Studio.pageNow().then((html) => { const page = new DOMParser().parseFromString(html, "text/html"); return [[...page.querySelector(".made").children].slice(2).map((it) => it.outerHTML), page.querySelectorAll("script, button").length]; })`);
   try {
-    assert.deepEqual(await still(), [[`<span>${FONTS}. Icons: icons.d2lang.com</span>`], 0]);
+    assert.deepEqual(await creditsAndCountOfControls(), [[`<span>${FONTS}. Icons: icons.d2lang.com</span>`], 0]);
     await page.run(`d2Studio.act(${JSON.stringify("a.icon: null")})`);
-    assert.deepEqual(await still(), [[`<span>${FONTS}</span>`], 0], "the icon left the picture");
+    assert.deepEqual(await creditsAndCountOfControls(), [[`<span>${FONTS}</span>`], 0], "the icon left the picture");
     write("# T\n\nWords.\n");
     await page.go(url);
-    assert.deepEqual(await still(), [[], 0], "a page without a picture carries no font");
+    assert.deepEqual(await creditsAndCountOfControls(), [[], 0], "a page without a picture carries no font");
   } finally { await page.close(); }
 });
 
@@ -67,15 +65,14 @@ test("check and build say that a D2 error stopped the other checks of its diagra
 });
 
 test("a save that cannot write the text leaves the notes as they were", {skip: process.platform === "win32" ? "a folder of Windows has no such mode" : process.getuid() === 0 && "root writes everywhere"}, async () => {
-  // the text is a link into a folder that takes no new file; the notes lie beside the link
   const dir = join(HOME, "save"), real = join(dir, "real"), file = join(dir, "c.md"), notes = join(dir, "c.comments.json"), text = `# T\n\n## One\n\n${block("a")}`;
   const note = {id: "n1", diagram: "One", block: "a", label: "a", text: "Why?", at: "2026-12-26T10:00:00.000Z"}, held = `${JSON.stringify([note], null, 2)}\n`;
   mkdirSync(real, {recursive: true});
   writeFileSync(join(real, "c.md"), text);
   symlinkSync("real/c.md", file);
   writeFileSync(notes, held);
-  const {url, close} = await startServer(file), log = console.error;
-  console.error = () => {}; // the server prints an error of the disk
+  const {url, close} = await startServer(file), log = console.error, ignoreDiskErrorThatServerPrints = () => {};
+  console.error = ignoreDiskErrorThatServerPrints;
   try {
     const {server: rev} = await (await fetch(`${url}data`)).json(), save = async () => (await fetch(`${url}save`, {method: "POST", body: JSON.stringify({rev, prose: ["# T\n"], sources: [], changes: [{from: note, to: null}]})})).status;
     chmodSync(real, 0o555);

@@ -6,7 +6,7 @@
 // The colors of the page. OverType writes them as variables on its own container (--h1, --code, …), so the names of the page stay as they are.
 const quiet = "color-mix(in oklab, var(--ink) 55%, var(--bg))", tint = "color-mix(in oklab, var(--ink) 6%, var(--bg))";
 const COLORS = {bgPrimary: "transparent", bgSecondary: "transparent", text: "var(--ink)", h1: "var(--accent)", h2: "var(--accent)", h3: "var(--accent)", strong: "var(--ink)", em: "var(--ink)", del: "var(--soft)", link: "var(--accent)",
-  code: "var(--string)", codeBg: tint, blockquote: "var(--soft)", hr: "var(--soft)", syntaxMarker: quiet, listMarker: "var(--accent)", rawLine: "var(--ink)", cursor: "var(--accent)", selection: "color-mix(in oklab, var(--accent) 24%, transparent)", placeholder: "var(--soft)"};
+  code: "var(--code-text)", codeBg: tint, blockquote: "var(--soft)", hr: "var(--soft)", syntaxMarker: quiet, listMarker: "var(--accent)", rawLine: "var(--ink)", cursor: "var(--accent)", selection: "color-mix(in oklab, var(--accent) 24%, transparent)", placeholder: "var(--soft)"};
 // The letters of the copy stand where the text field has them only when both wrap alike: a page rule for h1 or code must not reach the copy.
 const STYLE = `.md-pane, .md-pane > .field { width: 100%; height: 100%; min-width: 0; min-height: 0; }
 .md-pane .overtype-preview * { text-wrap: inherit !important; hyphens: manual !important; word-break: inherit !important; overflow-wrap: inherit !important; font-variant: inherit !important; font-feature-settings: inherit !important; font-kerning: inherit !important; word-spacing: inherit !important; min-width: 0 !important; max-width: none !important; }
@@ -14,8 +14,11 @@ const STYLE = `.md-pane, .md-pane > .field { width: 100%; height: 100%; min-widt
 .md-pane .overtype-preview pre code { color: var(--ink) !important; }
 .md-pane .overtype-preview pre { border-radius: 0 !important; }
 .md-pane :is(.hljs-comment, .hljs-quote, .hljs-meta) { color: var(--soft); }
-.md-pane :is(.hljs-keyword, .hljs-built_in, .hljs-type, .hljs-literal, .hljs-number, .hljs-section, .hljs-selector-tag, .hljs-tag, .hljs-name) { color: var(--accent); }
-.md-pane :is(.hljs-string, .hljs-regexp, .hljs-attr, .hljs-symbol, .hljs-addition, .hljs-template-tag) { color: var(--string); }`;
+.md-pane :is(.hljs-keyword, .hljs-section, .hljs-selector-tag, .hljs-tag, .hljs-name) { color: var(--code-name); }
+.md-pane :is(.hljs-attr, .hljs-attribute, .hljs-bullet, .hljs-link) { color: var(--code-key); }
+.md-pane :is(.hljs-built_in, .hljs-type, .hljs-symbol, .hljs-variable) { color: var(--code-value); }
+.md-pane :is(.hljs-string, .hljs-regexp, .hljs-code, .hljs-addition, .hljs-template-tag) { color: var(--code-text); }
+.md-pane :is(.hljs-literal, .hljs-number) { color: var(--code-number); }`;
 
 /**
  * A Markdown text field in `parent`, as large as `parent`. `change(text)` is called once for each new text that the reader or a tool makes.
@@ -31,20 +34,20 @@ export function mdPane(parent, text, {OverType, hljs, change}) {
   const colorCode = (code, lang) => {
     if (!hljs?.getLanguage(lang)) return ""; // OverType then shows the code without colors
     const {value} = hljs.highlight(code, {language: lang, ignoreIllegals: true});
-    return code.endsWith("\n") ? `${value}\u200b` : value; // an empty last line has no height in a <pre>, and the text under it would stand one line too high
+    return code.endsWith("\n") ? `${value}\u200b` : value;
   };
   const [editor] = new OverType(field, {
     value: text, toolbar: false, smartLists: false, linkPaste: false, theme: {name: "studio", colors: COLORS}, codeHighlighter: colorCode,
     fontSize: "var(--md-size, 14px)", lineHeight: "24px", fontFamily: "var(--mono, ui-monospace, Menlo, Consolas, monospace)", padding: "var(--md-pad, 24px 40px)",
     placeholder: "Write here. Markdown works: # heading, **bold**, - item", textareaProps: {"aria-label": "Text as Markdown"},
   });
-  editor.handleKeydown = () => {}; // Tab, Enter, and the ⌘ shortcuts of OverType: the studio has its own for each
-  editor.linkTooltip.destroy(); // a box over the text at each link; the page beside the text shows the links
+  editor.handleKeydown = () => {};
+  editor.linkTooltip.destroy();
   editor.linkTooltip = null;
   const {textarea} = editor;
   let last = textarea.value;
   const typed = (event) => {
-    if (!event.bubbles) editor.updatePreview(); // OverType listens on the document, and typeIn of the studio sends an event that stays here
+    if (!event.bubbles) editor.updatePreview();
     if (textarea.value !== last) change?.(last = textarea.value);
   };
   textarea.addEventListener("input", typed);

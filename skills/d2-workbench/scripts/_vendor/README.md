@@ -4,7 +4,7 @@ The scripts and the page of the skill run these files as they are, so the skill 
 
 | Folder | Package | License | Source commit | Used by |
 | --- | --- | --- | --- | --- |
-| `d2/` | [`@d2lang/d2`](https://www.npmjs.com/package/@d2lang/d2) 0.5.0, which holds D2 0.12.0 (the browser build) | MPL-2.0 | `1e591cbba86e251ab8d4c9f40f316955e31ae2b8` | the scripts and the page: they compile, check, and draw the diagrams |
+| `d2/` | [`@d2lang/d2`](https://www.npmjs.com/package/@d2lang/d2) 0.5.1, which holds D2 0.12.1 (the browser build) | MPL-2.0 | `de6f2bbe19a08d975a81bd9c136892439c249d84` | the scripts and the page: they compile, check, and draw the diagrams |
 | `marked/` | [`marked`](https://www.npmjs.com/package/marked) 18.4.4 | MIT | `245f1bd3aed0286d8bcc881c2dce0e8a422790f8` | the scripts and the page: Markdown to HTML |
 | `overtype/` | [`overtype`](https://www.npmjs.com/package/overtype) 2.9.0 | MIT | `3a231ff773f2b96fd5eb6fc2ea61bcec307634c6` | the page: the field of the Markdown editor |
 | `codemirror-vim-core/` | [`@replit/codemirror-vim-core`](https://www.npmjs.com/package/@replit/codemirror-vim-core) 0.1.0 | MIT | `263bfbbd6a9b95d3e9c5c772df72358f301a791a` | the page: the Vim mode of the editors. It needs no CodeMirror |

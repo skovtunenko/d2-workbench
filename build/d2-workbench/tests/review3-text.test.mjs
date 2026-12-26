@@ -30,11 +30,11 @@ test("the shape actor is only for an actor of a sequence, and the word list says
   await withD2(async (d2) => assert.rejects(d2.compile("a: A {shape: actor}\n", {}), /must be a descendant of a sequence-diagram actor/));
 });
 
-test("the page draws with a margin of 24 and with tala when a text names no engine, and the text says both", () => {
-  assert.deepEqual([optionsFor("a: A\n").pad, optionsFor("a: A\n").layout, optionsFor(`${SET}a: A\n`).layout], [24, "tala", undefined]);
+test("the page draws with a margin of 24 and with tala, and the text says the margin", () => {
+  assert.deepEqual([optionsFor("a: A\n").pad, optionsFor("a: A\n").layout, optionsFor(`${SET}a: A\n`).layout], [24, "tala", "tala"]);
   assert.match(read("SKILL.md"), /gives the same diagram with a wider margin: the page draws with `pad: 24`/);
-  assert.match(read("references/d2-layout.md"), /margin of 24 \(`pad: 24`\), where D2 alone takes 100, and with `tala` when a text names no engine/);
-  assert.match(read("references/d2-language.md"), /Without it, D2 takes `dagre`, and the studio and the commands of this skill take `tala`/);
+  assert.match(read("references/d2-layout.md"), /margin of 24 \(`pad: 24`\), where D2 alone takes 100/);
+  assert.match(read("references/d2-language.md"), /`tala`\. Always write it: `build` refuses a diagram without it/);
 });
 
 test("the list of draw.io cells gives the place and the size that the table then asks for", () => {
@@ -52,10 +52,10 @@ test("the list of draw.io cells gives the place and the size that the table then
 });
 
 test("TALA draws a flow with an arrow back from top to bottom under direction: right, and the layout reference says what to do", async () => {
-  const flow = (engine) => `${SET.replace("layout-engine: tala", `layout-engine: ${engine}`)}direction: right\n\nuser: Buyer {shape: oval}\ncart: Cart\npay: "Payment service" {\n  check: "Card\\nvalid?" {shape: diamond}\n  charge: "Charge the card"\n  check -> charge: yes\n}\nreceipt: Receipt {shape: parallelogram}\naudit: "Audit log" {shape: cylinder}\n\nuser -> cart\ncart -> pay.check: checkout\npay.check -> cart: no {style.stroke-dash: 4}\npay.charge -> receipt\n`;
+  const flow = (layout) => `${SET}direction: right\n${layout}\nuser: Buyer {shape: oval}\ncart: Cart\npay: "Payment service" {\n  check: "Card\\nvalid?" {shape: diamond}\n  charge: "Charge the card"\n  check -> charge: yes\n}\nreceipt: Receipt {shape: parallelogram}\naudit: "Audit log" {shape: cylinder}\n\nuser -> cart\ncart -> pay.check: checkout\npay.check -> cart: no {style.stroke-dash: 4}\npay.charge -> receipt\n`;
   await withD2(async (d2) => {
-    const wide = async (engine) => { const [, , width, height] = /viewBox="([\d. -]+)"/.exec(await d2.renderSVG(flow(engine), optionsFor(flow(engine))))[1].split(" ").map(Number); return width > height; };
-    assert.deepEqual([await wide("tala"), await wide("dagre")], [false, true]);
+    const wide = async (layout) => { const [, , width, height] = /viewBox="([\d. -]+)"/.exec(await d2.renderSVG(flow(layout), optionsFor(flow(layout))))[1].split(" ").map(Number); return width > height; };
+    assert.deepEqual([await wide(""), await wide("layout: hierarchical\n")], [false, true]);
   });
   assert.match(read("references/d2-layout.md"), /TALA may draw a flow that has an arrow back from top to bottom, also under `direction: right`/);
 });

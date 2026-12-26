@@ -46,7 +46,8 @@ test("the findings of the third review", {timeout: 240_000, skip}, async (t) => 
   writeFileSync(file, pageFrom(THREE, NOTES));
   const page = await open(url, dir, READY, "1480,940"), {run, keys} = page, js = (body) => run(`(async () => { ${body} })()`);
   await page.send("Page.enable");
-  await page.send("Page.addScriptToEvaluateOnNewDocument", {source: 'addEventListener("beforeunload", (event) => event.stopImmediatePropagation())'}); // a draft at the end of a case does not hold the next one
+  const noQuestionAboutDraft = 'addEventListener("beforeunload", (event) => event.stopImmediatePropagation())';
+  await page.send("Page.addScriptToEvaluateOnNewDocument", {source: noQuestionAboutDraft});
   const show = async (to = url) => { await page.go(to); await run(HELPERS); await run("H.wait(350)"); };
   const probe = (name, check, markdown = THREE, comments = NOTES) => t.test(name, async () => { writeFileSync(file, pageFrom(markdown, comments)); await show(); await run("localStorage.clear()"); await show(); await check(); assert.deepEqual(await run("H.errors"), []); });
   const served = (name, check, comments = NOTES) => t.test(name, async () => {
@@ -200,7 +201,7 @@ test("the findings of the third review", {timeout: 240_000, skip}, async (t) => 
     }, `# T\n\n## One\n\n${block('"API (prod)": Server\nx\n"API (prod)" -> x')}`, []);
     await probe("Codex 7: an arrow that the text cannot tell from its twin takes no change from the mouse, and the page says why", async () => {
       const before = await run("H.one().source"), id = "(a -> b)[0]";
-      await run(`d2Studio.ui.places.get(${JSON.stringify(id)}).unsure = true`); // the mark of placesOf in page-lib.js, whose own tests say when it comes
+      await run(`d2Studio.ui.places.get(${JSON.stringify(id)}).unsure = true`);
       for (const press of ['H.$("#quick .danger").click()', "H.$('#quick [title=Color]').click()", 'H.$("#quick .label").click()']) {
         await run(`H.$("#toast").replaceChildren(), d2Studio.select(${JSON.stringify(id)}), ${press}, H.wait(300)`);
         assert.deepEqual([await run("H.one().source === " + JSON.stringify(before)), await run('H.$("#inline").hidden'), /cannot tell this one/.test(await run("H.toast()"))], [true, true, true], press);

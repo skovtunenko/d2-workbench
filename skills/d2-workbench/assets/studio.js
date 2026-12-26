@@ -2,15 +2,13 @@
 // Every drawing action is one line of D2 at the end of the text, so the text stays the whole truth.
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
-// the offline page holds the engine as text; the artifact has it as files beside the page
 const offline = Boolean($("engine")), pristine = root.cloneNode(true); // the offline studio that a reader exports starts from the page as it came
-const COLORED = ["bash", "c", "go", "java", "javascript", "json", "markdown", "python", "rust", "sql", "typescript", "yaml"]; // the languages that the page can color
-const PARTS = {engine: "d2.js", worker: "worker.js", marked: "marked.js", lib: "lib.js", "d2-pane": "d2-pane.js", "md-pane": "md-pane.js", overtype: "overtype.js", "vim-core": "vim.js", "vim-adapter": "vim-adapter.js", hljs: "highlight.js", ...Object.fromEntries(COLORED.map((name) => [`hljs-${name}`, `highlight-${name}.js`]))};
+const COLORED_LANGUAGES = ["bash", "c", "go", "java", "javascript", "json", "markdown", "python", "rust", "sql", "typescript", "yaml"];
+const PARTS = {engine: "d2.js", worker: "worker.js", marked: "marked.js", lib: "lib.js", "d2-pane": "d2-pane.js", "md-pane": "md-pane.js", overtype: "overtype.js", "vim-core": "vim.js", "vim-adapter": "vim-adapter.js", hljs: "highlight.js", ...Object.fromEntries(COLORED_LANGUAGES.map((name) => [`hljs-${name}`, `highlight-${name}.js`]))};
 const part = (id) => import($(id) ? URL.createObjectURL(new Blob([$(id).textContent], {type: "text/javascript"})) : new URL(PARTS[id], document.baseURI).href);
-const [{D2}, lib, {Marked}, {d2Editor}, {mdPane}, {initVim}, {vimAdapter}, {default: hljs}, ...grammars] = await Promise.all(["engine", "lib", "marked", "d2-pane", "md-pane", "vim-core", "vim-adapter", "hljs", ...COLORED.map((name) => `hljs-${name}`), "overtype"].map(part));
-COLORED.forEach((name, n) => hljs.registerLanguage(name, grammars[n].default));
-const {OverType} = globalThis; // the library gives itself to the page, not to its importer
-// Chrome starts no module worker from a blob: URL on a page opened from disk; it starts one from a data: URL
+const [{D2}, lib, {Marked}, {d2Editor}, {mdPane}, {initVim}, {vimAdapter}, {default: hljs}, ...grammars] = await Promise.all(["engine", "lib", "marked", "d2-pane", "md-pane", "vim-core", "vim-adapter", "hljs", ...COLORED_LANGUAGES.map((name) => `hljs-${name}`), "overtype"].map(part));
+COLORED_LANGUAGES.forEach((name, n) => hljs.registerLanguage(name, grammars[n].default));
+const {OverType} = globalThis;
 const d2 = new D2(offline ? {workerURL: "data:text/javascript;charset=utf-8," + encodeURIComponent($("worker").textContent)} : {});
 const VERSION = (await d2.version()).replace(/^v/, "");
 
@@ -27,29 +25,26 @@ const make = (tag, props = {}, ...kids) => { const it = Object.assign(document.c
 const icon = (name) => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
 const still = matchMedia("(prefers-reduced-motion: reduce)"), small = matchMedia("(max-width: 900px)");
-ui.motion = !still.matches; // blocks glide to their new places only for a reader who has not asked for less motion
+ui.motion = !still.matches;
 still.addEventListener("change", () => { ui.motion = !still.matches; });
 const asImage = (svg) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 const cur = () => doc.diagrams[ui.n];
 const MAC = /Mac|iP(hone|ad)/.test(navigator.platform), modOf = (event) => event.metaKey || (!MAC && event.ctrlKey); // the key of the shortcuts: on a Mac, Ctrl belongs to the system and to Vim
 const isArrow = (id) => { const at = ui.shapes.get(id); return at ? "src" in at : id.replace(/"(?:\\.|[^"\\])*"/g, "").includes("("); }; // a block can have "(" in its name. The second way is for a note on an arrow that is gone
-/** An id of the picture as the text writes it: a block with a word of D2 as its name, such as "shape", needs quotes there, and the picture leaves them out. */
 const inText = (id) => id.replace(/"(?:\\.|[^"\\])*"|(?<=^|[.(]| (?:<->|->|<-|--) )\w+(?:-\w+)*(?=$|[.)]| (?:<->|->|<-|--) )/g, (part) => (part[0] === '"' ? part : lib.keyOf(part)));
-const noteId = (id) => (ui.board && `${ui.board}.`) + (ui.places.get(id)?.name ?? id); // a note keeps the id of the picture, to find its block there
+const noteId = (id) => (ui.board && `${ui.board}.`) + (ui.places.get(id)?.name ?? id);
 const fullId = (id) => (ui.board && `${ui.board}.`) + inText(ui.places.get(id)?.name ?? id); // as the text names it from the first board: layers.payments.check. The one way from an id of the picture to the text: the two can count arrows differently
-/** The shape of a block as the text names it. The picture has only what D2 draws: "circle" is an oval there, and a group of a sequence a rectangle. */
 const shapeOf = (id) => ui.objects.get(id)?.attributes.shape.value || ui.shapes.get(id)?.type;
 const labelOf = (id) => (ui.places.get(id)?.label ?? id).replaceAll("\n", " ");
 const lookNow = () => { const it = cur(); return lib.lookOf(it?.source ?? "", it?.drawn?.text === it?.source ? it?.drawn?.config : null); };
 const drawIn = async (text, options) => lib.withIcons(await d2.renderSVG(text, options), doc.icons);
 const pictureOf = (text, board, salt) => drawIn(text, {...lib.optionsFor(text, board), salt});
 const noIcon = (path) => (lib.isCopy(doc.icons[lib.iconAddress(path)]) ? null : `this page has no copy of the icon "${path}": the next build adds it when the skill has that icon`);
-/** A picture that many places ask for is drawn once. */
 const cached = (key, draw) => { if (!ui.cache.has(key)) ui.cache.set(key, draw().then(asImage)); return ui.cache.get(key); };
 const escape = (text) => String(text).replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`);
 // The text between the diagrams, from Markdown to HTML. The HTML that the text holds is shown as text; a link opens only the web, mail, or a place in the page.
 const markdown = new Marked({renderer: {
-  code: ({text, lang = ""}) => (hljs.getLanguage(lang) ? `<pre><code>${hljs.highlight(text, {language: lang, ignoreIllegals: true}).value}\n</code></pre>\n` : false), // false: as marked writes it
+  code: ({text, lang = ""}) => (hljs.getLanguage(lang) ? `<pre><code>${hljs.highlight(text, {language: lang, ignoreIllegals: true}).value}\n</code></pre>\n` : false),
   html: ({text}) => escape(text),
   link(token) {
     const text = this.parser.parseInline(token.tokens);
@@ -61,10 +56,8 @@ const titleOf = () => lib.titleIn(doc.prose) ?? doc.name;
 const isOpen = (note) => !note.resolved;
 const nice = (name) => (name[0].toUpperCase() + name.slice(1)).replaceAll("-", " ");
 const many = (count, one, more = `${one}s`) => `${count} ${count === 1 ? one : more}`;
-/** The time of a moment, with its day when that is not today. */
 const clock = (at) => { const day = new Date(at); return day.toLocaleString("en-GB", {...(day.toDateString() !== new Date().toDateString() && {day: "numeric", month: "short"}), hour: "2-digit", minute: "2-digit"}); };
 
-/** A short message over the page. `action` adds one button to it: {label, run}. */
 function say(text, bad = false, action = null) {
   const box = $("toast"), held = action && box.contains(document.activeElement); // one question after another: the focus stays on the answer
   box.replaceChildren(text, action ? make("button", {type: "button", textContent: action.label, onclick: () => { box.className = ""; action.run(); }}) : "");
@@ -73,7 +66,6 @@ function say(text, bad = false, action = null) {
   clearTimeout(say.wait);
   say.wait = setTimeout(() => { box.className = ""; }, action ? 8000 : bad ? 6000 : 2600);
 }
-/** The button of a message that puts an earlier page back: `after` is the page that the message is about. What the reader did since then goes with it, so that is a question first. */
 const wayBack = (label, after, run) => ({label, run: () => (snap() === after && !ui.field?.edited() && !cardOpen()?.edited() ? run() : say(`You changed the page after that. “${label}” replaces the later changes.`, false, {label: `${label} anyway`, run}))});
 /** A question inside a card, in the place of its row of buttons: no key and no press drops a changed text alone. Esc, or work on in the card, is "no". */
 function ask(row, question, {yes, no = "Keep editing", run, back = () => {}}) {
@@ -103,28 +95,25 @@ function rove(host, rowsOf) {
   });
 }
 
-// ---------- what the reader changed stays in this browser ----------
 const hash = (text) => { let h = 5381; for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0; return h.toString(36); };
 // doc.built and the built of each diagram are what the page was built with: a page that comes back shows by them what its reader changed
 // doc.gone: the diagrams of the build that the reader deleted, {n: its number in the build, built: its text}
 doc.gone ??= [];
 const snap = ({prose, diagrams, comments, gone = []} = doc) => JSON.stringify({prose, diagrams: diagrams.map(({key, source, built}) => ({key, source, ...(built === null && {built})})), comments, ...(gone.length && {gone: gone.map((it) => it.n ?? it)})});
-/** The page as its file holds it. A diagram that the reader added has no built text: null. A page in a file of its own has no server. */
 const dataNow = () => ({...doc, server: undefined, gone: doc.gone.length ? doc.gone : undefined, diagrams: doc.diagrams.map(({key, source, built}) => ({key, source, built}))});
 /** The diagrams that a page was built with, in their order: those that it has, and those that the reader deleted. */
 const builtOf = ({diagrams, gone = []}) => { const list = diagrams.filter((it) => it.built !== null); for (const one of gone) list.splice(one.n, 0, one); return list; };
-const served = Boolean(doc.server); // the page of the local server: its changes go to the concept file and its comments file, and not to this browser
+const served = Boolean(doc.server);
 // the place in this browser belongs to the page as its file holds it: a page that is built again, or saved with its changes, starts from its own text
 // the forms and the icons are the skill's, not the page's: a new form leaves the reader's changes where they are
 const slotOf = (data) => `d2-studio:${data.name}:${hash(JSON.stringify({...data, forms: null, icons: undefined}))}`;
-// where the changes are kept: the place of the page as it was opened, for as long as the page differs from it, and after a save the place of the file too. So the reload of either one shows them.
 // clean: the page as that place's file holds it. wrote: what this tab last read or wrote there.
-const START = {prose: doc.built.prose, sources: builtOf(doc).map((it) => it.built), comments: doc.built.comments}; // goes with the changes: a later build of the page tells by it what the reader changed
+const START = {prose: doc.built.prose, sources: builtOf(doc).map((it) => it.built), comments: doc.built.comments};
 const opened = {key: slotOf(dataNow()), clean: snap(), wrote: null}, SAVED = `d2-studio-saved:${opened.key}`;
-let places = served ? [] : [opened], last = null; // last: the file of the last save, {name, at, hash}
+let places = served ? [] : [opened], lastSave = null;
 if (!served) try {
   const kept = JSON.parse(opened.wrote = localStorage.getItem(opened.key));
-  last = JSON.parse(localStorage.getItem(SAVED));
+  lastSave = JSON.parse(localStorage.getItem(SAVED));
   if (kept) {
     doc.gone = (kept.gone ?? []).map((n) => ({n, built: START.sources[n]}));
     const builts = START.sources.filter((_, n) => !kept.gone?.includes(n)); // the others are all there, in their order
@@ -133,31 +122,28 @@ if (!served) try {
     doc.prose = kept.prose;
   }
 } catch { /* a browser without storage: the page works, and forgets on reload */ }
-/** The place of a diagram that the reader adds: the end of the page, under a heading with its name. The page has one piece of text more than diagrams. */
 function slot(key) {
   doc.prose[doc.prose.length - 1] = `${doc.prose.at(-1).replace(/\n*$/, "")}\n\n## ${key}\n\n`;
   doc.prose.push("\n");
 }
 /** What this browser keeps of other copies and builds of this page, the newest first: {key, state}. Their changes are not in this page. */
-function older() {
+function keptByOtherCopies() {
   if (served) return [];
   try {
     return Object.keys(localStorage).filter((key) => key.startsWith(`d2-studio:${doc.name}:`) && !places.some((place) => place.key === key)).flatMap((key) => {
       try { const state = JSON.parse(localStorage.getItem(key)); return [state.prose, state.diagrams, state.comments].every(Array.isArray) && ![opened.clean, snap()].includes(snap(state)) ? [{key, state}] : []; } catch { return []; }
-    }).sort((a, b) => (b.state.at ?? 0) - (a.state.at ?? 0));
+    }).sort((a, b) => b.state.at - a.state.at);
   } catch { return []; }
 }
-/** Puts the changes that this browser keeps of another copy on this page. They stay in their place too. */
 async function bringOlder({state}) {
   const before = structuredClone(dataNow()), reading = app.dataset.mode === "read";
   $("keep").hidePopover();
-  const after = await load(rebased({...state, diagrams: state.diagrams.map((it) => ({...it, built: it.built === null ? null : ""}))}, state.start ?? null, before));
+  const after = await load(rebased({...state, diagrams: state.diagrams.map((it) => ({...it, built: it.built === null ? null : ""}))}, state.start, before));
   say("The changes that this browser kept are on this page now", false, wayBack("Undo", after, () => load(before, reading)));
 }
-/** The reader's changes on another state of the page, as lib.rebase puts them there. A diagram that the reader deleted leaves that page too, unless its text is another one there. */
 function rebased(mine, was, next) {
   const gone = (mine.gone ?? []).map((it) => it.n ?? it);
-  if (!was || !gone.length) return {...lib.rebase(mine, was, next), gone: next.gone};
+  if (!gone.length) return {...lib.rebase(mine, was, next), gone: next.gone};
   const keys = lib.keysOf(was.prose);
   let from = {...was, diagrams: was.sources.map((source, n) => ({key: keys[n], source, built: null}))}, to = structuredClone(next);
   for (const n of gone.toReversed()) {
@@ -167,15 +153,13 @@ function rebased(mine, was, next) {
   }
   return {...lib.rebase(mine, {...from, sources: from.diagrams.map((it) => it.source)}, to), gone: to.gone};
 }
-/** Asks in the row of the panel before the kept changes of the other copies go for good. */
-$("older-drop").onclick = () => ask($("older-row"), "Delete them? They cannot come back.", {yes: "Delete them", no: "Keep them", back: () => $("older-drop").focus(), run: () => { for (const {key} of older()) localStorage.removeItem(key); showOlder(); say("The kept changes are deleted"); $("keep-save").focus(); }});
+$("older-drop").onclick = () => ask($("older-row"), "Delete them? They cannot come back.", {yes: "Delete them", no: "Keep them", back: () => $("older-drop").focus(), run: () => { for (const {key} of keptByOtherCopies()) localStorage.removeItem(key); showOlder(); say("The kept changes are deleted"); $("keep-save").focus(); }});
 function showOlder() {
-  const kept = older();
+  const kept = keptByOtherCopies();
   $("older").hidden = !kept.length;
-  $("older-list").replaceChildren(...kept.map((it) => make("li", {}, make("span", {textContent: `${it.state.at ? clock(it.state.at) : "Earlier"}: ${many(it.state.diagrams.length, "diagram")}, ${many(it.state.comments.length, "note")}`}), make("button", {type: "button", textContent: "Open them", onclick: () => bringOlder(it)}))));
+  $("older-list").replaceChildren(...kept.map((it) => make("li", {}, make("span", {textContent: `${clock(it.state.at)}: ${many(it.state.diagrams.length, "diagram")}, ${many(it.state.comments.length, "note")}`}), make("button", {type: "button", textContent: "Open them", onclick: () => bringOlder(it)}))));
 }
 $("keep").addEventListener("beforetoggle", (event) => { if (event.newState === "open") showOlder(); });
-/** Keeps the page in one of its places, or clears the place when the page is as its file holds it. False: another tab has put its own changes there since, and they stay. */
 function keepIn(place, now) {
   const clean = now === place.clean;
   if (localStorage.getItem(place.key) !== place.wrote) return clean;
@@ -185,7 +169,6 @@ function keepIn(place, now) {
 }
 const textEdited = () => doc.prose.join("\0") !== doc.built.prose.join("\0");
 function changed() {
-  // a page that its reader did not change leaves nothing in the browser
   if (served) file.kept = false; else try { const now = snap(); file.taken = places.map((place) => keepIn(place, now)).includes(false); file.kept = !file.taken; } catch { file.kept = file.taken = false; }
   const count = doc.comments.filter(isOpen).length;
   $("notes-count").textContent = count;
@@ -193,17 +176,14 @@ function changed() {
   status();
   autosave();
 }
-/** True when the review has something to say: a changed diagram, a changed text, or an open note. */
 const reviewed = () => doc.diagrams.some((it) => it.source !== it.built) || textEdited() || doc.comments.some(isOpen);
-/** What the reader changed against the page as it was built, each part in plain words. */
-function changes() {
+function changesSinceBuild() {
   const edited = doc.diagrams.filter((it) => it.built !== null && it.source !== it.built), added = doc.diagrams.filter((it) => it.built === null), names = (list) => list.map((it) => it.key || "Diagram").join(", "), keys = lib.keysOf(doc.built.prose);
   const open = doc.comments.filter(isOpen).length, closed = doc.comments.length - open;
   return [edited.length && [`${many(edited.length, "diagram")} edited`, names(edited)], added.length && [`${many(added.length, "new diagram")}`, names(added)], doc.gone.length && [`${many(doc.gone.length, "diagram")} deleted`, names(doc.gone.map(({n}) => ({key: keys[n]})))], textEdited() && ["Text edited", "the words between the diagrams"],
     JSON.stringify(doc.comments) !== JSON.stringify(doc.built.comments) && [many(doc.comments.length, "note"), closed ? `${open} open, ${closed} resolved` : ""]].filter(Boolean);
 }
 
-// ---------- the page in a file: one save, then the page writes itself there after each change, as in SkillFlow ----------
 // at: the last save. snap: what the file holds. down: the last save was a download, which the reader can still cancel. taken: another tab keeps its changes where this one would.
 const AUTOSAVE = 4000, file = {handle: null, at: 0, snap: opened.clean, down: false, error: "", busy: false, kept: true, taken: false, wait: 0, line: Promise.resolve()};
 const behind = () => snap() !== file.snap;
@@ -215,13 +195,12 @@ function stateNow() {
   if (file.handle) return behind() || file.busy ? ["busy", "Saving…", `Your changes go to ${name}.`] : ["ok", `Autosaved ${at}`, `The page is in ${name}. It saves itself there 4 seconds after each change, while this tab is open.`];
   if (behind()) {
     if (!file.kept) return ["bad", "Not kept", `${file.taken ? "Another tab keeps its own changes of this page in this browser." : "This browser does not keep the changes."} Save the page to a file before you close it.`];
-    return ["own", "Kept in this browser", !last ? "Your changes are only in this browser, on this computer. Save the page to a file to keep it, or to give it to another person."
-      : `Last saved to ${last.name}, ${clock(last.at)}. ${last.hash === hash(snap()) ? "That file has these changes too" : "Later changes are only in this browser, on this computer"}.`];
+    return ["own", "Kept in this browser", !lastSave ? "Your changes are only in this browser, on this computer. Save the page to a file to keep it, or to give it to another person."
+      : `Last saved to ${lastSave.name}, ${clock(lastSave.at)}. ${lastSave.hash === hash(snap()) ? "That file has these changes too" : "Later changes are only in this browser, on this computer"}.`];
   }
   if (file.at) return ["ok", `Downloaded ${at}`, "The browser downloaded the page. Check that the file is in your downloads. Later changes are not in it until you save again."];
-  return changes().length ? ["ok", "Saved in file", "This page came with these changes in its file."] : ["none", "No changes", "The page is as it was built. Your changes will be kept in this browser."];
+  return changesSinceBuild().length ? ["ok", "Saved in file", "This page came with these changes in its file."] : ["none", "No changes", "The page is as it was built. Your changes will be kept in this browser."];
 }
-/** The same for a page of the local server. */
 function stateServed(name) {
   if (file.error) return ["bad", "Not saved", `${file.error}. Your changes are only in this tab: save a copy of the page to keep them.`];
   if (file.stale) return behind() ? ["bad", "File changed outside", `${name} or its comments changed outside this page. Your changes stay here, only in this tab. Take the file as it is now, or save a copy of the page first.`]
@@ -231,7 +210,7 @@ function stateServed(name) {
   return ["own", "Not saved yet", `A diagram has a text that does not draw. ${name} keeps the last one that draws, until you correct it.`];
 }
 function status() {
-  const [state, words, means] = stateNow(), list = served && !behind() ? [] : changes(), chip = $("state");
+  const [state, words, means] = stateNow(), list = served && !behind() ? [] : changesSinceBuild(), chip = $("state");
   chip.dataset.state = state;
   $("review").disabled = !reviewed();
   chip.title = means;
@@ -273,9 +252,8 @@ function saveTo(handle, first = false) {
       const page = await studioNow(), out = await handle.createWritable();
       await out.write(page);
       await out.close();
-      // the file holds the changes now, so its former place is empty and what comes next is kept for the file as it is now. The place of the page as it was opened stays
-      last = {name: handle.name, at, hash: hash(now)};
-      try { for (const place of places.slice(1)) keepIn(place, place.clean); localStorage.setItem(SAVED, JSON.stringify(last)); } catch { /* nothing was kept there */ }
+      lastSave = {name: handle.name, at, hash: hash(now)};
+      try { for (const place of places.slice(1)) keepIn(place, place.clean); localStorage.setItem(SAVED, JSON.stringify(lastSave)); } catch { /* nothing was kept there */ }
       places = key === opened.key ? [opened] : [opened, {key, clean: now, wrote: null}];
       Object.assign(file, {handle, snap: now, at, down: false, error: ""});
       if (first) say(`Saved to ${handle.name}. From now on the page saves itself there.`);
@@ -295,7 +273,6 @@ function autosave() {
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden || !behind()) return; if (served) push(); else if (file.handle) saveTo(file.handle); }); // a tab that goes away may not come back in 4 seconds
 
-// ---------- the page of the local server: the two files hold the page ----------
 async function post(path, body) {
   const answer = await fetch(path, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({rev: doc.server, ...body})}).catch(() => null), result = await answer?.json().catch(() => null);
   if (!answer?.ok) throw Object.assign(new Error(result?.error ?? "The local server does not answer"), {status: answer?.status});
@@ -318,7 +295,6 @@ function push() {
       for (const [n, it] of sent.entries()) if (it.source !== kept[n] && it.source !== good[n]) it.source = await d2.compile(it.source, lib.optionsFor(it.source)).then(() => it.source, () => good[n] ?? kept[n] ?? "");
       const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), {built} = doc, known = new Map(built.comments.map((it) => [it.id, it])), mine_ = new Map(now.comments.map((it) => [it.id, it]));
       const notes = [...new Set([...known.keys(), ...mine_.keys()])].map((id) => ({from: known.get(id) ?? null, to: mine_.get(id) ?? null})).filter(({from, to}) => !same(from, to));
-      // the notes first: a text that the file refuses keeps no note from its file. But a note whose diagram is new, renamed or deleted goes with the text, or not at all
       const fresh = !same([now.prose, sent.map((it) => it.source)], [built.prose, kept]), tied = fresh ? notes.filter(({from, to}) => [from, to].some((it) => it && !steady.has(it.diagram))) : [], free = notes.filter((it) => !tied.includes(it));
       if (free.length) {
         await post("comment", {changes: free});
@@ -345,7 +321,7 @@ async function refresh(force = false) {
   if (!force && (behind() || drafting())) return;
   const {scrollTop} = $("read"), textStays = !force && doc.server.split("-")[0] === next.server.split("-")[0];
   const take = () => { Object.assign(doc, {built: next.built, server: next.server, lang: next.lang, open: next.open, icons: next.icons}); Object.assign(file, {stale: false, error: "", snap: snap(next)}); };
-  if (textStays) { take(); doc.comments = next.comments; notes(); return changed(); } // only notes came: the sheet and the history stay
+  if (textStays) { take(); doc.comments = next.comments; notes(); return changed(); }
   // in one step, or an edit between the two would go over the new file. The old view stays on the screen until the new one is drawn
   const show = () => { take(); return load(next); };
   if (document.startViewTransition && ui.motion) await document.startViewTransition(show).updateCallbackDone; else await show();
@@ -363,11 +339,8 @@ if (served) {
   new EventSource("events").onmessage = async ({data}) => { await file.line; if (data === doc.server) return; file.stale = true; status(); look(); };
   setInterval(look, 500); // the reader closes the open text, or the last change reaches the file
 }
-// what only this tab has: changes that no place keeps, and each text that the reader is still writing
 addEventListener("beforeunload", (event) => { if ((!file.kept && behind()) || cardOpen()?.edited() || ui.field?.edited() || $("note-text").value.trim() || ui.theme?.()) event.preventDefault(); });
-/** A diagram leaves the page, with its editor. */
 const retire = (it) => { it.unvim?.(); if (it.editor) { measured.unobserve(it.editor.body); measured.unobserve(it.editor.area); it.editor.destroy(); } it.host.remove(); };
-/** Puts another state of the page in the place of this one: {prose, diagrams, comments}. Gives its snap. */
 async function load(state, reading = app.dataset.mode === "read") {
   const {n} = ui;
   editing?.(false); closeInline(); closeWriter(); closeMaker();
@@ -390,19 +363,18 @@ const takeFile = async () => {
   const mine = structuredClone(dataNow()), was = {...mine.built, sources: builtOf(mine).map((it) => it.built)};
   $("keep").hidePopover();
   const after = await refresh(true);
-  say("The page shows the file as it is now", false, wayBack("Put my changes back", after, () => load(rebased(mine, was, dataNow())))); // only the parts that the reader changed: the rest stays as the file has it
+  say("The page shows the file as it is now", false, wayBack("Put my changes back", after, () => load(rebased(mine, was, dataNow()))));
   $("state").focus();
 };
 $("keep-drop").onclick = () => served ? ask($("keep-row"), "Drop your unsaved changes?", {yes: "Take the file", no: "Keep them", back: () => $("keep-drop").focus(), run: () => takeFile().catch((error) => say(`Not read: ${error.message ?? error}`, true))}) : ask($("keep-row"), "Put the page back as it was built?", {yes: "Discard all changes", no: "Keep them", back: () => $("keep-drop").focus(), run: async () => {
   const was = structuredClone(dataNow()), reading = app.dataset.mode === "read";
   $("keep").hidePopover();
-  const keys = lib.keysOf(doc.built.prose); // a heading that the reader changed gave its diagram a new name
+  const keys = lib.keysOf(doc.built.prose);
   const after = await load({...doc.built, diagrams: builtOf(was).map(({built}, n) => ({key: keys[n], source: built, built}))});
   say("The page is as it was built", false, wayBack("Undo", after, () => load(was, reading)));
   $("state").focus();
 }});
 
-// ---------- the camera ----------
 function setCam(next, glide = false) {
   Object.assign(ui.cam, next);
   const {x, y, z} = ui.cam;
@@ -460,7 +432,6 @@ $("map").onpointerdown = (event) => {
   addEventListener("pointercancel", stop);
 };
 
-// ---------- marks over the sheet: the corner marks, the toolbar of the selection, the pins, and their lines to the margin ----------
 const groupOf = (id) => [...pic.querySelectorAll("[data-block]")].find((group) => group.dataset.block === id);
 /** Puts a card over the sheet at what it belongs to: under it, or over it where that side has the room, and always whole inside the sheet that the reader sees.
     `near` is a rectangle on the screen. `over` is the least room over the sheet's top edge that lets the card stand above first. */
@@ -470,8 +441,7 @@ function seat(box, near, {over = 0, gap = 12} = {}) {
   box.style.left = `${clamp(near.left - r.left + near.width / 2 - w / 2, 8, Math.max(8, r.width - w - 8))}px`;
   box.style.top = `${clamp(high ? above : under, 8, Math.max(8, r.height - h - 8))}px`;
 }
-/** The middle of an arrow, on the screen. */
-function midOf(id) {
+function middleOfArrowOnScreen(id) {
   const group = groupOf(id), path = group?.querySelector("path.connection") ?? group?.querySelector("path");
   if (!path) return null;
   const at = path.getPointAtLength(path.getTotalLength() / 2), m = path.getScreenCTM();
@@ -500,7 +470,7 @@ function place() {
   }
   // from each marked line of the D2 text to its part on the sheet: the selection, and more quietly what it joins
   if (frame.textLines) for (const {id, kind, x: x1, y: y1} of ui.leads) {
-    const up = frame.dock === "bottom", b = boxOf(id), to = !b ? null : isArrow(id) ? midOf(id) : up ? {x: r.left + b.x + b.w / 2, y: r.top + b.y + b.h + 9} : {x: r.left + b.x - 9, y: r.top + b.y + b.h / 2};
+    const up = frame.dock === "bottom", b = boxOf(id), to = !b ? null : isArrow(id) ? middleOfArrowOnScreen(id) : up ? {x: r.left + b.x + b.w / 2, y: r.top + b.y + b.h + 9} : {x: r.left + b.x - 9, y: r.top + b.y + b.h / 2};
     if (!to || (up ? to.y + 12 > y1 || to.x < r.left : to.x - 12 < x1) || to.x > r.right || to.y < r.top || to.y > r.bottom) continue;
     const mid = up ? (y1 + to.y) / 2 : (x1 + to.x) / 2;
     lines.push(`<path class="lead ${kind}" d="M${x1} ${y1}C${up ? `${x1} ${mid} ${to.x} ${mid}` : `${mid} ${y1} ${mid} ${to.y}`} ${to.x} ${to.y}"/><circle class="lead ${kind}" cx="${x1}" cy="${y1}" r="${kind === "own" ? 3.5 : 2.5}"/>${isArrow(id) ? `<circle class="lead ${kind}" cx="${to.x}" cy="${to.y}" r="2.5"/>` : ""}`);
@@ -508,7 +478,6 @@ function place() {
   $("leaders").innerHTML = lines.join("") + ui.rubber;
 }
 
-// ---------- the selection in the D2 text: its lines, more quietly the lines of what it joins, and a line from each to its part on the sheet ----------
 const ends = (arrow) => [ui.shapes.get(arrow)?.src, ui.shapes.get(arrow)?.dst];
 /** What the selection joins: the two ends of an arrow, or the arrows of a block. */
 const kinOf = (sel) => (!sel ? [] : isArrow(sel) ? ends(sel).filter((id) => ui.places.has(id)) : [...ui.places.keys()].filter((id) => isArrow(id) && ends(id).includes(sel)));
@@ -532,15 +501,15 @@ function bands() {
     for (const line of linesOn(sel)) marks.set(line, ["own", sel]);
   }
   box.style.bottom = it.editor ? `${Math.max(0, it.host.getBoundingClientRect().bottom - it.editor.area.getBoundingClientRect().bottom)}px` : ""; // the words of a problem stand under the text: no mark goes over them
-  const edge = box.getBoundingClientRect(), total = it.source.split("\n").length;
+  const edge = box.getBoundingClientRect();
   box.classList.toggle("long", Boolean(it.editor?.overflows)); // the ticks at the edge are for a text that does not fit
   let last = null;
   box.replaceChildren(...[...marks].sort(([a], [b]) => a - b).flatMap(([line, [kind, id]]) => {
     const row = it.editor.lineBox(line), tick = make("i", {className: `tick ${kind}`}), band = make("i", {className: `band ${kind}`});
-    tick.style.top = `${(line + .5) / total * 100}%`; // where the line is in the whole text
+    if (row) tick.style.top = `${it.editor.middleOfLine(line) * 100}%`; // where the line is in the whole text
     if (!row || row.bottom <= edge.top || row.top >= edge.bottom) return [tick];
     band.style.cssText = `top:${row.top - edge.top}px;height:${row.height}px`;
-    if (last?.id !== id || last.line !== line - 1) ui.leads.push({id, kind, x: frame.dock === "side" ? edge.right : endOf(line), y: clamp(row.top + row.height / 2, edge.top + 4, edge.bottom - 4)}); // lines that follow one another have one lead
+    if (last?.id !== id || last.line !== line - 1) ui.leads.push({id, kind, x: frame.dock === "side" ? edge.right : endOf(line), y: clamp(row.top + row.height / 2, edge.top + 4, edge.bottom - 4)});
     last = {id, line};
     return [tick, band];
   }));
@@ -554,7 +523,6 @@ function endOf(line) {
 }
 $("sources").addEventListener("scroll", bands, true); // a scroll does not bubble: the listener takes it on its way down
 
-// ---------- drawing the text ----------
 /** Where each block stood, to move it from there to its new place. */
 const centers = () => new Map([...pic.querySelectorAll("[data-block]")].filter((group) => !isArrow(group.dataset.block)).map((group) => { const b = group.getBBox(); return [group.dataset.block, [b.x + b.width / 2, b.y + b.height / 2]]; }));
 function morph(before) {
@@ -618,7 +586,7 @@ function paint(svg, compiled, colors) {
   morph(before);
   if (!ui.places.has(ui.linking)) ui.linking = null;
   if (!ui.places.has(ui.sel)) ui.sel = null; else groupOf(ui.sel).classList.add("sel");
-  if (ui.writer && !ui.places.has(ui.writer.id) && !writerEdited()) closeWriter(); // its block left the text; a card with the reader's words stays: they are applied when the block is back
+  if (ui.writer && !ui.places.has(ui.writer.id) && !writerEdited()) closeWriter();
   boards(); pins(); quick(); target();
   $("code-info").textContent = `D2 ${VERSION} · ${ui.ms} ms`;
   if (ui.auto) fit(!fresh);
@@ -631,7 +599,7 @@ async function draw() {
   if (!cur()) return null; // a page with no diagram
   const it = cur(), turn = ++ui.turn, text = it.source, started = performance.now();
   const both = (source) => { const map = d2.compile(source, lib.optionsFor(source)); return Promise.all([pictureOf(source, ui.board, "s"), map, map.then(({diagram: {config}}) => { it.drawn = {text: source, config}; return colorsOf(lib.lookOf(source, config)); })]); };
-  const mark = (bad) => { const now = it.steps[it.at]; if (now.text === text && Boolean(now.bad) !== bad) { now.bad = bad; time(); } }; // the history says which of its texts do not draw
+  const mark = (bad) => { const now = it.steps[it.at]; if (now.text === text && Boolean(now.bad) !== bad) { now.bad = bad; time(); } };
   let out;
   try { out = await both(text); } catch (error) {
     if (turn !== ui.turn) return null; // a later edit is already on its way: null says that this text was not refused
@@ -643,7 +611,6 @@ async function draw() {
     it.editor?.problems(list);
     $("banner").textContent = `${first.from ? `Line ${first.from[0] + 1}: ` : ""}${first.message}.${it.good === undefined ? "" : " The sheet shows the last text that draws."}`;
     $("banner").hidden = false;
-    // the last good text stays in the picture. The sheet can still show another diagram: then this one's is drawn, or an empty sheet when it has none
     if (!onSheet()) { out = await both(it.good ?? lib.BLANK).catch(() => null); if (out && turn === ui.turn) paint(...out); }
     return turn === ui.turn ? false : null;
   }
@@ -651,7 +618,7 @@ async function draw() {
   if (turn !== ui.turn) return null; // a later edit is already on its way
   ui.ms = Math.round(performance.now() - started);
   it.good = text;
-  it.problems = [...lib.unsetIn(text), ...found.errors, ...found.warnings]; // warnings: the text draws, and only the build refuses it
+  it.problems = [...lib.unsetIn(text), ...found.errors, ...found.warnings];
   it.editor?.problems(it.problems);
   $("banner").hidden = true;
   mark(false);
@@ -661,23 +628,21 @@ async function draw() {
   time();
   return true;
 }
-/** A picture with nothing on it: the diagram has no block yet. */
-const bareSvg = (svg) => !/<g\b/.test(svg);
+const pictureHasNoBlock = (svg) => !/<g\b/.test(svg);
 /** Keeps the small picture of a diagram, that of its board `front`. `text` is the text that it is about: the picture is an earlier one when that text does not draw. */
 function thumb(it, svg, text, front) {
-  const late = svg !== it.svg && it.shown?.isConnected; // Read opened before this text was drawn
+  const late = svg !== it.svg && it.shown?.isConnected;
   Object.assign(it, {svg, svgOf: text, front});
   it.img.src = asImage(svg);
-  it.img.hidden = bareSvg(svg);
+  it.img.hidden = pictureHasNoBlock(svg);
   if (late) { it.shown.replaceWith(shownOf(it)); outline(); }
 }
-/** Draws the small picture of a diagram anew when its text is a later one: the sheet draws only the open diagram, and the reader can leave a text before it is drawn. */
 async function shoot(it) {
   const text = it.source;
   if (it.svgOf === text) return;
   for (const one of new Set([text, it.good ?? text])) {
     let svg = await pictureOf(one, "", "t").catch(() => null), front = "";
-    if (svg && bareSvg(svg)) { front = lib.frontOf(await d2.compile(one, lib.optionsFor(one))) ?? ""; if (front) svg = await pictureOf(one, front, "t"); }
+    if (svg && pictureHasNoBlock(svg)) { front = lib.frontOf(await d2.compile(one, lib.optionsFor(one))) ?? ""; if (front) svg = await pictureOf(one, front, "t"); }
     if (it.source !== text) return; // a later edit is already on its way
     if (svg) { it.good = one; return thumb(it, svg, text, front); }
   }
@@ -686,8 +651,7 @@ async function thumbs() {
   for (const it of doc.diagrams) if (it !== cur()) await shoot(it);
 }
 
-// ---------- Vim keys: one switch for every text of the page ----------
-const attachVim = vimAdapter(initVim), vims = new Set(); // one engine: what `y` takes in one text, `p` puts into another
+const attachVim = vimAdapter(initVim), vims = new Set();
 /** Vim on a text field, for as long as the switch is on. `show(mode)` gets the name of its mode, "" without Vim. Gives the way to end it with the field. */
 function vimFor(area, options, show) {
   let vim = null;
@@ -696,9 +660,9 @@ function vimFor(area, options, show) {
   set(frame.vim);
   return () => { set(false); vims.delete(set); };
 }
+const showMode = (chip, name) => { chip.textContent = name; chip.dataset.mode = name.split(" ")[0].toLowerCase(); };
 function setVim(on) { lay({vim: on}); for (const set of vims) set(on); }
 
-// ---------- the text editor of each diagram ----------
 const measured = new ResizeObserver(() => { if (cur()) bands(); }); // the editor measures its lines after it shows them: the marks follow. An editor that leaves with the last diagram has nothing to mark
 function editorOf(it) {
   if (it.editor) return it.editor;
@@ -709,11 +673,11 @@ function editorOf(it) {
     if (ui.direct) return;
     typed(it);
     ui.wait = setTimeout(draw, 160);
-  }, {hljs, undo, redo});
+  }, {hljs, icon, undo, redo});
   it.editor.problems(it.problems ?? []); // an editor that opens after the drawing
   for (const part of [it.editor.body, it.editor.area]) measured.observe(part);
   const away = () => { showCode(false); stage.focus({preventScroll: true}); };
-  it.unvim = vimFor(it.editor.area, {language: "d2", undo, redo, commands: {w: format, q: away, wq: () => { format(); away(); }}}, (mode) => { it.vim = mode; settle(it); if (it === cur()) $("vim-mode").textContent = mode; });
+  it.unvim = vimFor(it.editor.area, {language: "d2", undo, redo, commands: {w: format, q: away, wq: () => { format(); away(); }}}, (mode) => { it.vim = mode; settle(it); if (it === cur()) showMode($("vim-mode"), mode); });
   return it.editor;
 }
 /** One drawing action: a line of D2 at the end of the text. Gives the ids that the line made, or null when D2 does not take the line.
@@ -749,7 +713,7 @@ const put = (path, value) => act(`${path}: ${value}`, path);
 async function format() {
   const it = cur(), sent = it.source, text = await d2.format(sent).catch(() => null);
   if (!doc.diagrams.includes(it)) return;
-  if (it.source !== sent) return say("The text changed while Format worked, so it stays as you typed it. Format it again."); // never over a newer text
+  if (it.source !== sent) return say("The text changed while Format worked, so it stays as you typed it. Format it again.");
   if (text === null) return say("Format works on a text that draws.", true);
   if (text === it.source) return say("The text is already formatted");
   putText(it, text);
@@ -776,28 +740,24 @@ $("sources").addEventListener("pointerup", peek);
 $("sources").addEventListener("pointermove", (event) => light(atLine(cur().editor.lineAt(event.clientY))));
 $("sources").addEventListener("pointerleave", () => light(null));
 
-// ---------- the selection and its toolbar ----------
 // every shape of D2 0.12 that a block can have; the last ones are special: text, code, a class, a table. A port has a button of its own.
-// `image` is not here: it needs the address of a picture, and the page takes no file and no network.
 const SHAPES = ["rectangle", "square", "page", "parallelogram", "document", "cylinder", "queue", "package", "step", "callout", "stored-data", "person", "c4-person", "diamond", "oval", "circle", "hexagon", "cloud",
   "text", "code", "class", "sql-table"];
 // a diagram inside a block is a layout of that block, and a sequence has shapes of its own: D2 refuses those in any other place
 const INSIDE = {"layout: sequence": "sequence diagram", "layout: hierarchical": "hierarchy"}, GROUPS = ["edge-group", "actor-group"], CHECKPOINT = "sequence-diagram-checkpoint";
-/** The shapes that D2 takes for a block of the sheet. In a sequence that depends on where the block stands and on its messages. */
 function shapesFor(id) {
   const role = ui.shapes.get(id)?.sequenceRole, inside = (end) => end.startsWith(`${id}.`);
   if (!role || role === "container") return [...SHAPES, ...Object.keys(INSIDE)];
-  const parent = id.slice(0, Math.max(0, id.length - (ui.objects.get(id)?.id.length ?? 0) - 1)), nested = ui.shapes.get(parent)?.sequenceRole === "group", groups = nested && shapeOf(parent) === "actor-group" ? ["actor-group"] : GROUPS; // only an edge group holds an edge group
+  const parent = id.slice(0, Math.max(0, id.length - (ui.objects.get(id)?.id.length ?? 0) - 1)), nested = ui.shapes.get(parent)?.sequenceRole === "group", groups = nested && shapeOf(parent) === "actor-group" ? ["actor-group"] : GROUPS;
   if (role === "group") {
     const held = [...ui.shapes].filter(([it, {sequenceRole}]) => sequenceRole === "group" && inside(it)).map(([it]) => shapeOf(it));
     return held.includes("edge-group") ? ["edge-group"] : held.length ? groups : [...SHAPES, ...groups];
   }
   const full = [...ui.places.keys()].some((it) => !isArrow(it) && inside(it)), talks = [...ui.shapes.values()].some((it) => it.sequenceRole === "message" && [it.src, it.dst].some((end) => end === id || inside(end)));
   if (role === "actor") return [...SHAPES, ...(talks ? [] : [...(full || nested ? [] : [CHECKPOINT]), ...groups])];
-  return talks || full ? [] : [...SHAPES, "actor"]; // on a lifeline: a note, an event, the actor once more. A span that has a message takes no shape
+  return talks || full ? [] : [...SHAPES, "actor"];
 }
 const shapeName = (shape) => INSIDE[shape] ?? shape;
-/** The line that gives a block its shape: [what it sets, its value]. */
 const shapeLine = (key, shape) => (INSIDE[shape] ? [`${key}.layout`, shape.slice("layout: ".length)] : [`${key}.shape`, shape]);
 /** The picture of a shape. D2 itself draws it, in the theme of the diagram. */
 function glyph(shape) {
@@ -805,11 +765,10 @@ function glyph(shape) {
   const drawing = {text: "x: Text {shape: text}", code: 'x: "a = 1" {shape: code}', class: 'x: C {"+id": int; shape: class}', "sql-table": "x: T {id: int; shape: sql-table}", "layout: sequence": 'x: "" {layout: sequence; a -> b}', "layout: hierarchical": 'x: "" {layout: hierarchical; a -> b; a -> c}',
     "sequence-diagram-checkpoint": 'layout: sequence; a: ""; b: ""; a -> b; x: "" {shape: sequence-diagram-checkpoint}; b -> a', "edge-group": 'layout: sequence; a: ""; b: ""; x: "" {shape: edge-group; a -> b}',
     "actor-group": 'layout: sequence; x: "" {shape: actor-group; a: ""; b: ""}; x.a -> x.b', actor: 'layout: sequence; a: ""; b: ""; a -> b; b.x: "" {shape: actor}'}[shape] ?? `x: "" {shape: ${shape}}`; // a special shape shows what it holds
-  cached(`shape:${shape}|${JSON.stringify([theme, sketch, colors])}`, () => d2.renderSVG(drawing, {layout: drawing.includes("layout:") ? "tala" : "dagre", themeID: theme, sketch, ...(colors && {themeOverrides: colors}), pad: 6, noXMLTag: true, salt: `g${shape.replace(": ", "-")}`})).then((src) => { img.src = src; }, () => {});
+  cached(`shape:${shape}|${JSON.stringify([theme, sketch, colors])}`, () => d2.renderSVG(drawing, {layout: "tala", themeID: theme, sketch, ...(colors && {themeOverrides: colors}), pad: 6, noXMLTag: true, salt: `g${shape.replace(": ", "-")}`})).then((src) => { img.src = src; }, () => {});
   return img;
 }
-// highlighter colors for a fill and for a line, on a light and on a dark theme
-const MARKERS = {fill: {light: ["#FFF4CC", "#DFF5E1", "#FDE2E2", "#E0ECFF", "#EDE4FF", "#FFE8CC"], dark: ["#5C4B00", "#0F4A2A", "#5A1F1F", "#1E3A6E", "#3D2A6E", "#5A3510"]},
+const HIGHLIGHTER_COLORS = {fill: {light: ["#FFF4CC", "#DFF5E1", "#FDE2E2", "#E0ECFF", "#EDE4FF", "#FFE8CC"], dark: ["#5C4B00", "#0F4A2A", "#5A1F1F", "#1E3A6E", "#3D2A6E", "#5A3510"]},
   stroke: {light: ["#C77700", "#0A7A4B", "#B3261E", "#0D32B2", "#6B3FA0", "#676C7E"], dark: ["#FFD166", "#7FDCAB", "#FFB4AB", "#9DB7FF", "#CDB4FF", "#C2C6D6"]}};
 const HEADS = ["triangle", "arrow", "diamond", "circle", "box", "cross", "cf-one", "cf-many", "cf-one-required", "cf-many-required", "none"];
 const idAt = (target) => { for (let group = target?.closest?.("[data-block]"); group; group = group.parentNode.closest?.("[data-block]")) if (ui.places.has(group.dataset.block)) return group.dataset.block; return null; };
@@ -855,9 +814,9 @@ function quick() {
   const {layout, port: {side} = {}} = ui.objects.get(id)?.attributes ?? {};
   if (ui.menu === "shape") for (const shape of shapes) {
     const on = shape === (INSIDE[shape] ? `layout: ${layout?.value}` : shapeOf(id)), [what, value] = shapeLine(key, shape);
-    more.append(make("button", {type: "button", className: "glyph", title: shapeName(shape), ariaLabel: shapeName(shape), ariaPressed: String(on), onclick: () => put(what, on && INSIDE[shape] ? "null" : value)}, glyph(shape))); // a layout goes away as it came: the block keeps its shape
+    more.append(make("button", {type: "button", className: "glyph", title: shapeName(shape), ariaLabel: shapeName(shape), ariaPressed: String(on), onclick: () => put(what, on && INSIDE[shape] ? "null" : value)}, glyph(shape)));
   }
-  if (ui.menu === "ink") for (const hex of new Set([...MARKERS[arrow ? "stroke" : "fill"][root.style.colorScheme === "dark" ? "dark" : "light"], ...ui.inks.values()])) {
+  if (ui.menu === "ink") for (const hex of new Set([...HIGHLIGHTER_COLORS[arrow ? "stroke" : "fill"][root.style.colorScheme === "dark" ? "dark" : "light"], ...ui.inks.values()])) {
     const dot = make("button", {type: "button", className: "ink", title: hex, ariaLabel: hex, onclick: () => put(`${key}.style.${arrow ? "stroke" : "fill"}`, `"${hex}"`)});
     dot.style.background = hex;
     more.append(dot);
@@ -871,13 +830,12 @@ function quick() {
   hold();
 }
 
-// ---------- drawing with the mouse ----------
 function inline(near, value, placeholder, done) {
-  stopPlay(); // the next board would close the field
+  stopPlay();
   const box = $("inline");
   Object.assign(box, {hidden: false, value, placeholder, ariaLabel: placeholder});
   ui.inline = done;
-  box.onblur = () => { if (box.value.trim() === value.trim()) closeInline(); else applyInline(); }; // a press beside the field applies a changed text, as Enter does
+  box.onblur = () => { if (box.value.trim() === value.trim()) closeInline(); else applyInline(); };
   box.style.width = `${clamp(near.width, 180, 320)}px`;
   const mid = near.top + near.height / 2;
   ui.seat = () => seat(box, {left: near.left, width: near.width, top: mid, bottom: mid}, {gap: -20}); // over the middle of the label
@@ -886,14 +844,13 @@ function inline(near, value, placeholder, done) {
   box.focus();
   box.select();
 }
-let pressing = null; // a press of the mouse that has not reached its target: what waits for it
-addEventListener("mousedown", () => { pressing ??= []; }, true); // a drag or a menu of the system can end a press without "mouseup": what waits then runs after the next one
-const pressOver = () => { const waits = pressing ?? []; pressing = null; for (const run of waits) run(); };
-addEventListener("mouseup", () => setTimeout(pressOver), true); // after the click
-/** Runs what builds the buttons of the page anew: during a press only after it, or the pressed button would be gone before its click. */
-const afterPress = (run) => (pressing ? void pressing.push(run) : run());
+let waitingForPress = null;
+addEventListener("mousedown", () => { waitingForPress ??= []; }, true); // a drag or a menu of the system can end a press without "mouseup": what waits then runs after the next one
+const pressOver = () => { const waits = waitingForPress ?? []; waitingForPress = null; for (const run of waits) run(); };
+addEventListener("mouseup", () => setTimeout(pressOver), true);
+const afterPress = (run) => (waitingForPress ? void waitingForPress.push(run) : run());
 function applyInline() {
-  if ($("inline").hidden) return; // Escape closed it: the focus leaves after that
+  if ($("inline").hidden) return;
   const text = $("inline").value.trim(), done = ui.inline;
   closeInline();
   if (text) done(text);
@@ -913,7 +870,6 @@ $("inline").onkeydown = (event) => {
   pressOver(); // Enter waits for no press
   applyInline();
 };
-/** Says why an arrow takes no change from the mouse, when the text cannot tell it from another one. */
 const unsure = (id) => Boolean(ui.places.get(id)?.unsure) && (say("The text has more than one arrow between these blocks and cannot tell this one from the others. Change it in the D2 text.", true), true);
 function rename(id) {
   const at = ui.places.get(id);
@@ -921,7 +877,6 @@ function rename(id) {
   if (!isArrow(id)) return write(id);
   inline(groupOf(id).getBoundingClientRect(), ui.shapes.get(id)?.label ?? "", isArrow(id) ? "Label the arrow, or Esc" : "Label", (text) => act(lib.renameLine(fullId(id), text), `${fullId(id)}.label`));
 }
-// ---------- what a block says: plain words, Markdown, code in a language, or a formula ----------
 // the languages that the menu offers; D2 colors more, and the menu keeps the language that a block already has
 const LANGS = ["go", "python", "javascript", "typescript", "json", "yaml", "sql", "bash", "rust", "java", "kotlin", "swift", "c", "cpp", "csharp", "ruby", "php", "html", "css", "xml", "toml", "dockerfile", "hcl", "protobuf", "graphql", "diff", "d2", "text"];
 const KINDS = [["text", "Text", "Plain words"], ["md", "Markdown", "Headings, lists, bold, tables"], ["code", "Code", "Code in the colors of its language"], ["latex", "LaTeX", "A formula"]];
@@ -932,13 +887,12 @@ function labelText(kind, text, lang) {
   const [open, close] = [["|", "|"], ["||", "||"], ["|||", "|||"]].find(([, end]) => !text.includes(end)) ?? ["|`", "`|"];
   return `${open}${kind === "code" ? lang : kind}\n${text.split("\n").map((line) => line && `  ${line}`).join("\n")}\n${close}`;
 }
-/** What Enter types in code after the text `line` of its line: the line break and the indentation of that line, spaces or tabs as they are, one step deeper after a sign that opens a block. */
-const newLine = (line) => { const pad = /^[ \t]*/.exec(line)[0]; return `\n${pad}${/[{[(:]\s*$/.test(line) ? (pad.includes("\t") ? "\t" : "  ") : ""}`; };
-let endVim = () => {}; // of the card: Vim for Markdown, code and formulas. A name of plain words is typed and applied with Enter, so Vim leaves it alone
+const indentedLineBreak = (line) => { const pad = /^[ \t]*/.exec(line)[0]; return `\n${pad}${/[{[(:]\s*$/.test(line) ? (pad.includes("\t") ? "\t" : "  ") : ""}`; };
+let endVim = () => {};
 /** The card under a block, where the reader writes what the block says. A draft {kind, text, lang} fills the card with a text that is not in the diagram yet. */
 function write(id, draft = null) {
   const it = ui.shapes.get(id) ?? {}, box = $("writer"), plain = $("writer-text"), rich = $("writer-md"), paper = $("writer-paint").firstChild, was = kindOf(it), lang = draft?.lang ?? (was === "code" ? (it.language === "golang" ? "go" : it.language || "text") : ui.lang);
-  stopPlay(); // the next board would close the card
+  stopPlay();
   closeInline(); closeMaker();
   if (ui.sel !== id) select(id);
   ui.writer?.pane?.destroy(); // the card goes from one block to another
@@ -1014,9 +968,7 @@ function closeWriter() {
 }
 const escapes = () => !frame.vim || ui.writer?.kind === "text" || Boolean(ui.maker); // with Vim, Esc is a key of Vim and leaves no card; a name of plain words has no Vim
 const writerEdited = () => ui.writer.area.value !== ui.writer.text || ui.writer.kind !== kindOf(ui.writer.was) || (ui.writer.kind === "code" && $("writer-lang").value !== ui.writer.lang);
-/** Closes the card when nothing changed; a changed text makes the card ask first. */
 const leaveWriter = () => (writerEdited() ? ask($("writer-row"), "Discard your changes?", {yes: "Discard", run: closeWriter, back: () => ui.writer.area.focus()}) : closeWriter());
-/** True when the card holds words that nobody applied yet: it asks about them, and what would close it waits. */
 const held = () => { const card = editing ? null : cardOpen(); return Boolean(card?.edited()) && (card.leave(), true); };
 $("writer-cancel").onclick = leaveWriter;
 $("writer").onkeydown = (event) => {
@@ -1030,10 +982,10 @@ $("writer").onkeydown = (event) => {
   if (event.key === "Enter" && kind === "text" && !event.shiftKey) { event.preventDefault(); return $("writer").requestSubmit(); }
   if (kind === "text" || event.metaKey || event.ctrlKey) return;
   const line = area.value.slice(area.value.lastIndexOf("\n", area.selectionStart - 1) + 1, area.selectionStart), step = /(?:\t| {1,2})$/.exec(line)?.[0];
-  if (/^[}\])]$/.test(event.key) && step && !line.trim()) { event.preventDefault(); return typeIn(area, event.key, area.selectionStart - step.length); } // a sign that closes a block stands one step back
+  if (/^[}\])]$/.test(event.key) && step && !line.trim()) { event.preventDefault(); return typeIn(area, event.key, area.selectionStart - step.length); }
   if (event.shiftKey || (event.key !== "Enter" && event.key !== "Tab")) return;
   event.preventDefault();
-  typeIn(area, event.key === "Tab" ? "  " : newLine(line));
+  typeIn(area, event.key === "Tab" ? "  " : indentedLineBreak(line));
 };
 $("writer").onsubmit = async (event) => {
   event.preventDefault();
@@ -1063,7 +1015,7 @@ function against(src, x, y) {
 /** The card of a new block: its name, its shape, and for a block drawn from another block the way of the arrow. */
 function newBlock(point = null, src = null) {
   const r = stage.getBoundingClientRect(), x = point?.x ?? r.left + r.width / 2, y = point?.y ?? r.top + r.height / 2, box = $("maker"), name = $("maker-name");
-  stopPlay(); // the block is for the board that the reader sees
+  stopPlay();
   closeInline(); closeWriter();
   ui.maker = {src, flip: Boolean(src && point && against(src, x, y))};
   box.querySelector(".ask .primary")?.click(); // a question that an earlier name left open
@@ -1092,7 +1044,6 @@ function closeMaker() {
 }
 const makerEdited = () => Boolean($("maker-name").value.trim());
 const dropMaker = () => { closeMaker(); stage.focus({preventScroll: true}); };
-/** Closes the card when it has no name yet; a typed name makes it ask first. */
 const leaveMaker = () => (makerEdited() ? ask($("maker").querySelector(".row"), "Discard your changes?", {yes: "Discard", run: dropMaker, back: () => $("maker-name").focus()}) : dropMaker());
 $("maker").onkeydown = (event) => {
   event.stopPropagation(); // the keys of the sheet wait while the card is open
@@ -1100,11 +1051,10 @@ $("maker").onkeydown = (event) => {
 };
 $("maker").onsubmit = async (event) => {
   event.preventDefault();
-  const label = $("maker-name").value.trim(), {src, flip} = ui.maker, name = lib.keyOf(label); // the id as D2 writes it: the lines of the menus use that form too
+  const label = $("maker-name").value.trim(), {src, flip} = ui.maker, name = lib.keyOf(label);
   if (!label) return $("maker-name").focus();
   const shape = ui.shape === "rectangle" ? "" : shapeLine(`${ui.board && `${ui.board}.`}${name}`, ui.shape).join(": ");
   dropMaker();
-  // one step of the text: the block, because the build refuses a block that only an arrow or a shape creates; the arrow when it comes from another block; the shape when it is not a rectangle
   const made = await act([lib.addLine(ui.board, label), src && lib.connectLine(ui.board, ...(flip ? [name, inText(src)] : [inText(src), name])), shape].filter(Boolean).join("\n"));
   if (made === undefined) return; // the reader is at another change by now
   const block = made?.find((id) => !isArrow(id));
@@ -1115,8 +1065,8 @@ $("maker").onsubmit = async (event) => {
 const cardOpen = () => (!$("writer").hidden ? {box: $("writer"), edited: writerEdited, leave: leaveWriter} : !$("maker").hidden ? {box: $("maker"), edited: makerEdited, leave: leaveMaker} : editing ? {box: $("read").querySelector(".md"), edited: editing.edited, leave: () => editing("ask")} : null);
 let pressedIn = false; // a selection that is drawn out of the card with the mouse is not a press beside it
 for (const name of ["pointerdown", "mousedown", "click", "dblclick"]) addEventListener(name, (event) => {
-  const card = cardOpen(), at = event.target, bar = at === $("read") && event.offsetX >= at.clientWidth; // the scroll bar of the page
-  if (!card || bar || at.closest?.("dialog, .pop, #toast")) return;
+  const card = cardOpen(), at = event.target, onScrollBar = at === $("read") && event.offsetX >= at.clientWidth;
+  if (!card || onScrollBar || at.closest?.("dialog, .pop, #toast")) return;
   const inside = card.box.contains(at);
   if (name === "pointerdown") pressedIn = inside;
   if (inside || (pressedIn && name === "click")) { if (name === "click") pressedIn = false; return; }
@@ -1220,7 +1170,6 @@ stage.addEventListener("wheel", (event) => {
 }, {passive: false});
 new ResizeObserver(() => { if (ui.auto) fit(false); else { place(); mapNow(); } }).observe(stage);
 
-// ---------- boards, diagrams, and the reading view ----------
 function boards() {
   const nav = $("boards"), held = [...nav.children].indexOf(document.activeElement);
   nav.hidden = ui.boards.length < 2;
@@ -1228,11 +1177,10 @@ function boards() {
     const [kind, name = "Overview"] = lib.titleOf(board);
     return make("button", {type: "button", ariaPressed: String(board === ui.board), onclick: () => { ui.play = null; goBoard(board); }}, kind ? make("span", {className: "cap", textContent: kind}) : "", make("span", {textContent: name}));
   }), ...(framesNow().length ? [make("button", {type: "button", id: "play", title: "Show the boards one after another (Esc stops)", textContent: ui.play ? "Stop" : "Play", onclick: () => (ui.play ? stopPlay() : playBoards())})] : []));
-  if (next.innerHTML === nav.innerHTML) return; // a drawing during a press on a tab leaves that tab, or its click would be lost
+  if (next.innerHTML === nav.innerHTML) return;
   nav.replaceChildren(...next.children);
-  if (held >= 0) nav.children[held]?.focus({preventScroll: true}); // the tabs are built anew: the key focus stays on its button
+  if (held >= 0) nav.children[held]?.focus({preventScroll: true});
 }
-// ---------- the player: the steps or the scenarios of a diagram, each for the same time ----------
 const BEAT = 1800;
 /** What Play shows: the steps and the scenarios beside the open board or in it, after the board that they start from. */
 function framesNow() {
@@ -1271,7 +1219,7 @@ function init(it) {
 }
 function film() {
   $("film").replaceChildren(...doc.diagrams.map((it, n) => {
-    it.img = make("img", {alt: "", hidden: !it.svg || bareSvg(it.svg), src: it.svg ? asImage(it.svg) : ""});
+    it.img = make("img", {alt: "", hidden: !it.svg || pictureHasNoBlock(it.svg), src: it.svg ? asImage(it.svg) : ""});
     it.tile = make("button", {type: "button", className: "tile", title: it.key, ariaCurrent: String(n === ui.n), onclick: () => go(n)}, make("span", {className: "thumb"}, it.img),
       make("span", {className: "name"}, make("span", {className: "no", textContent: n + 1}), make("span", {textContent: it.key || "Diagram"})));
     const act = (label, name, run) => make("button", {type: "button", className: "icon", title: label, ariaLabel: `${label}: ${it.key || n + 1}`, tabIndex: n === ui.n ? 0 : -1, innerHTML: icon(name), onclick: () => run(it)});
@@ -1295,7 +1243,6 @@ function go(n, board = "") {
   if (left?.svg && left !== cur()) shoot(left);
   return drawn;
 }
-/** The colors of the page around the pictures: in the studio those of the open diagram, in the text to read those of the first one. */
 const paletteFor = async (it) => lib.paletteOf(await colorsOf(lib.lookOf(it.good ?? it.source)));
 async function tint() {
   const which = () => (app.dataset.mode === "read" ? doc.diagrams[0] : cur()), it = which(), css = it && await paletteFor(it).catch(() => ""); // a theme that D2 does not know: the colors of before stay
@@ -1316,14 +1263,13 @@ function mode(name) {
 }
 /** The picture of the page grows into the sheet of the studio, where the browser can do that. */
 function open(n, picture) {
-  const {front} = doc.diagrams[n]; // the board of that picture
+  const {front} = doc.diagrams[n];
   if (!document.startViewTransition || !ui.motion) return go(n, front);
   picture.style.viewTransitionName = "sheet";
   document.startViewTransition(async () => { picture.style.viewTransitionName = ""; await go(n, front); pic.firstElementChild.style.viewTransitionName = "sheet"; })
     .finished.finally(() => { if (pic.firstElementChild) pic.firstElementChild.style.viewTransitionName = ""; });
 }
 // ---------- Markdown: what the cursor stands in, and the edit that a tool or a key makes ----------
-// Nothing here touches the page. Each edit is {from, to, text, a, b}: `text` takes the place of from..to, then a..b is selected. null: nothing to do.
 const LINE = /^((?: {0,3}> ?)*)(\s*)(?:(#{1,6})(?:\s+|$)|([-*+]|(\d{1,9})[.)])(?: +|$)(?:(\[[ xX]\])(?: +|$))?)?/;
 const FENCE = /^(?: {0,3}> ?)*\s*(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/, RULE = /^(?: {0,3}> ?)* {0,3}([-*_])(?: *\1){2,} *$/;
 const SIGNS = {bold: ["**", "bold"], italic: ["*", "italic"], strike: ["~~", "struck out"], code: ["`", "code"]};
@@ -1353,7 +1299,6 @@ function touched(rows, a, b) {
   while (rows[hi].fence && rows[hi + 1]?.fence === rows[hi].fence) hi++;
   return [lo, hi];
 }
-/** The marks inside a run of words, as the renderer of the page reads them: from..to with the marks, `open` and `close` are the lengths of the marks. */
 function spansOf(value, from, to) {
   const found = [], names = {strong: "bold", em: "italic", del: "strike", codespan: "code", link: "link"};
   const walk = (tokens, at) => {
@@ -1392,7 +1337,6 @@ function runsOf(value, a, b) {
   });
 }
 const markOf = ({a, b, spans}, name) => spans.findLast((span) => span.name === name && (a === b ? span.from < a && a < span.to : span.from <= a && b <= span.to));
-/** What the selection stands in: the names of the tools that are on, and the code block that holds it. */
 function marksAt(value, a, b) {
   const rows = linesOf(value), [lo, hi] = touched(rows, a, b), {fence} = rows[lo];
   if (fence && fence === rows[hi].fence) return {on: new Set(["block"]), fence};
@@ -1402,7 +1346,6 @@ function marksAt(value, a, b) {
   for (const name of [...Object.keys(SIGNS), "link"]) if (runs.length && runs.every((run) => markOf(run, name))) on.add(name);
   return {on, fence: null};
 }
-/** One edit from small ones {at, cut, put}; the selection moves with the text. A point that stands at a change with `push` goes after what it puts. */
 function weave(value, changes, a, b) {
   if (!changes.length) return null;
   const from = Math.min(...changes.map((it) => it.at)), move = (point) => changes.reduce((sum, it) => sum + (it.at < point || (it.at === point && it.push) ? it.put.length - Math.min(it.cut, point - it.at) : 0), point);
@@ -1411,7 +1354,6 @@ function weave(value, changes, a, b) {
   return {from, to: at, text, a: move(a), b: move(b)};
 }
 const bare = (span) => [{at: span.from, cut: span.open, put: ""}, {at: span.to - span.close, cut: span.close, put: ""}];
-/** The words that a mark goes on: the selection or the word at the cursor. A mark that the selection would cut in two goes in whole; `inner` are the marks of the same name inside. */
 function widen(value, {a, b, spans}, name) {
   const word = /[\p{L}\p{N}_]/u;
   if (a === b) { while (a > 0 && word.test(value[a - 1])) a--; while (word.test(value[b] ?? "")) b++; }
@@ -1425,7 +1367,6 @@ function widen(value, {a, b, spans}, name) {
   }
   return {a, b, inner: spans.filter((span) => span.name === name && span.from >= a && span.to <= b)};
 }
-/** Bold, italic, strikethrough, inline code: on, or off where the whole selection has the mark. */
 function markEdit(value, a, b, name) {
   const runs = runsOf(value, a, b), [sign, sample] = SIGNS[name];
   if (!runs.length) return null;
@@ -1434,14 +1375,12 @@ function markEdit(value, a, b, name) {
   const wide = runs.map((run) => widen(value, run, name));
   if (wide[0].a === wide.at(-1).b) return {from: a, to: a, text: sign + sample + sign, a: a + sign.length, b: a + sign.length + sample.length};
   return weave(value, wide.flatMap(({a: x, b: y, inner}) => {
-    // code that holds backticks needs a longer mark
     const inside = name === "code" ? [...value.slice(x, y).matchAll(/`+/g)].filter(({0: run, index}) => !inner.some((span) => x + index === span.from || x + index + run.length === span.to)).map(([run]) => run.length) : [];
     const mark = sign.repeat(1 + Math.max(0, ...inside)), gap = inside.length ? " " : "";
     return [{at: x, cut: 0, put: mark + gap, push: true}, ...inner.flatMap(bare), {at: y, cut: 0, put: gap + mark}];
   }), a === b ? a : wide[0].a, a === b ? a : wide.at(-1).b);
 }
 const ADDRESS = /^(https?:\/\/|mailto:)\S+$/i;
-/** A link from the selection or the word at the cursor, its address selected to type over; on a link, its words alone. With a `url`, as a paste gives it, the link is complete. */
 function linkEdit(value, a, b, url = "") {
   const runs = runsOf(value, a, b), run = runs[0], on = run && markOf(run, "link");
   if (!run || (url && (runs.length > 1 || on))) return null;
@@ -1457,7 +1396,6 @@ function numberAt(rows, n, width) {
   const above = rows.slice(0, n).findLast((row) => row.kind !== "blank" && row.indent.length <= width);
   return above?.indent.length === width && above.number !== undefined ? above.number + 1 : 1;
 }
-/** A heading, an item or a quote on each line of the selection, or its mark off where every line has it. One kind of line takes the place of another. */
 function lineEdit(value, a, b, kind) {
   const rows = linesOf(value), [lo, hi] = touched(rows, a, b), some = rows.slice(lo, hi + 1), on = marksAt(value, a, b).on.has(kind), last = [];
   if (kind === "quote") return weave(value, some.map((row) => ({at: row.from, cut: on ? /^ {0,3}> ?/.exec(row.text)[0].length : 0, put: on ? "" : row.text || lo === hi ? "> " : ">", push: true})), a, b);
@@ -1469,7 +1407,6 @@ function lineEdit(value, a, b, kind) {
     return [{at, cut: row.words - at, put: on ? "" : {list: "- ", tasks: "- [ ] ", numbered: `${last[width]}. `}[kind] ?? `${"#".repeat(kind[1])} `, push: true}];
   }), a, b);
 }
-/** The lines of the selection as a code block; in a code block, its lines without the fence. */
 function fenceEdit(value, a, b, lang) {
   const rows = linesOf(value), [lo, hi] = touched(rows, a, b), {fence} = marksAt(value, a, b), {from, quote} = rows[lo], {to} = rows[hi];
   if (fence) {
@@ -1480,12 +1417,10 @@ function fenceEdit(value, a, b, lang) {
   const ticks = "`".repeat(Math.max(3, ...[...value.slice(from, to).matchAll(/`{3,}/g)].map(([run]) => run.length + 1)));
   return weave(value, [{at: from, cut: 0, put: `${quote}${ticks}${lang}\n`, push: true}, {at: to, cut: 0, put: `\n${quote}${ticks}`}], a, b);
 }
-/** The name of the language at the start of a code block. */
-function langEdit(value, a, b, {open, ticks}, lang) {
+function codeBlockLanguageEdit(value, a, b, {open, ticks}, lang) {
   const at = open.text.indexOf(ticks) + ticks.length;
   return weave(value, [{at: open.from + at, cut: /^\s*\S*/.exec(open.text.slice(at))[0].length, put: lang}], a, b);
 }
-/** A table or a divider after the paragraph, list or table that holds the cursor, with an empty line on each side: under words, "---" would make them a heading. */
 function blockEdit(value, a, b, name) {
   const rows = linesOf(value), text = name === "table" ? "| Column 1 | Column 2 |\n| -------- | -------- |\n|          |          |" : "---";
   let n = rows.findLastIndex((row) => row.from <= b);
@@ -1496,7 +1431,6 @@ function blockEdit(value, a, b, name) {
   const start = from + head.length, next = start + text.length + 2;
   return {from, to, text: head + text + "\n".repeat(Math.max(0, 2 - /^\n*/.exec(value.slice(to))[0].length)), ...(name === "table" ? {a: start + 2, b: start + 10} : {a: next, b: next})};
 }
-/** Enter in an item or a quote starts the next one. On an empty item it moves out a level, and at the edge it leaves an empty line and goes on under it: without that line the next words still belong to the item. */
 function enterEdit(value, a, b) {
   const rows = linesOf(value), n = rows.findLastIndex((row) => row.from <= a), row = rows[n];
   if (a !== b || a < row.words || row.fence || !(row.bullet || row.quote)) return null;
@@ -1509,12 +1443,11 @@ function enterEdit(value, a, b) {
   const rest = row.bullet ? row.quote : row.quote.replace(/ {0,3}> ?$/, "");
   return put(row.from, row.to, (n && rows[n - 1].kind !== "blank" ? `${rest.trimEnd()}\n` : "") + rest);
 }
-/** Tab puts an item under the item above it, Shift+Tab takes it out again; what stands under the item goes with it. null outside a list, and for Shift+Tab at the edge: there the key leaves the text. */
 function tabEdit(value, a, b, back) {
   const rows = linesOf(value), [lo, last] = touched(rows, a, b), {bullet, quote, indent: {length: width}} = rows[lo];
   if (!bullet || (back && !width)) return null;
   const above = rows.slice(0, lo).findLast((row) => row.bullet && row.quote === quote && (back ? row.indent.length < width : row.indent.length <= width));
-  const to = back ? above?.indent.length ?? 0 : Math.max(width, above ? above.indent.length + above.bullet.length + 1 : 0), step = to - width; // "1. " needs three spaces under it, "- " two
+  const to = back ? above?.indent.length ?? 0 : Math.max(width, above ? above.indent.length + above.bullet.length + 1 : 0), step = to - width;
   let hi = last, number = numberAt(rows, lo, to);
   while (rows[hi + 1] && rows[hi + 1].kind !== "blank" && rows[hi + 1].indent.length > rows[last].indent.length) hi++;
   if (!step) return {from: a, to: a, text: "", a, b};
@@ -1523,11 +1456,9 @@ function tabEdit(value, a, b, back) {
     return [{at, cut: step < 0 ? Math.min(-step, row.indent.length) : 0, put: " ".repeat(Math.max(0, step)), push: true}, ...(own ? [{at: at + width, cut: row.bullet.length - 1, put: String(number++), push: true}] : [])];
   }), a, b);
 }
-/** The edit of a tool of the bar. `lang` is the language of a new code block. */
 const toolEdit = (name, value, a, b, lang) => (SIGNS[name] ? markEdit(value, a, b, name) : name === "link" ? linkEdit(value, a, b) : name === "block" ? fenceEdit(value, a, b, lang) : name === "table" || name === "divider" ? blockEdit(value, a, b, name) : lineEdit(value, a, b, name));
 
 // ---------- the page to read, and the editor of its text ----------
-/** Typing into a text box as the reader would, so that the browser keeps its undo. */
 function typeIn(area, text, from = area.selectionStart, to = area.selectionEnd) {
   const before = area.value;
   area.focus();
@@ -1553,7 +1484,7 @@ const TOOLS = {
 };
 /** The keys of a shortcut as the tools name them. The place of the key counts where it does not type a Latin letter or a digit: under a Russian layout, or with ⇧ or ⌥. */
 const chordOf = (event) => (event.altKey ? "⌥" : "") + (event.shiftKey ? "⇧" : "") + (/^[a-z0-9]$/i.test(event.key) ? event.key.toUpperCase() : event.code.replace(/^(Key|Digit)/, "").replace("Period", "."));
-const PAIRS = {"`": "`", "*": "*", "_": "_", "(": ")", "[": "]", '"': '"'}; // typed over a selection, they go around it
+const AROUND_SELECTION = {"`": "`", "*": "*", "_": "_", "(": ")", "[": "]", '"': '"'};
 const VIEWS = [["write", "Write", "Only the text"], ["split", "Split", "The text, and the page beside it"], ["preview", "Preview", "Only the page as it will look"]];
 const VIM_SAYS = "Vim keys in every text of the page. :wq keeps the text, :q leaves it";
 /** The bar of tools over a Markdown text field `area`, and the keys that go with them. `away()` is true while the text is out of sight. Gives the bar, `look()` that shows in it what the cursor stands in, and `keys(event, mod)` for a key of the text. */
@@ -1564,7 +1495,6 @@ function markdownTools(area, away = () => false) {
   const lang = make("select", {title: "Language of the code", ariaLabel: "Language of the code", tabIndex: -1, hidden: true});
   groups[2].append(lang);
   const tools = make("div", {className: "tools", role: "toolbar", ariaLabel: "Format the text"}, groups[0], make("span", {className: "sep"}), groups[1], make("span", {className: "sep"}), groups[2]);
-  // the tools show what the cursor stands in; in a code block a mark would be plain text, so there the bar offers its language instead
   const stops = () => [...tools.querySelectorAll("button:enabled, select")].filter((it) => !it.hidden);
   const look = () => {
     const {on, fence} = marksAt(area.value, area.selectionStart, area.selectionEnd);
@@ -1583,7 +1513,7 @@ function markdownTools(area, away = () => false) {
     if (!all.some((it) => !it.tabIndex)) all[0].tabIndex = 0;
     for (const it of tools.querySelectorAll("button, select")) if (!all.includes(it)) it.tabIndex = -1;
   };
-  lang.onchange = () => { const {fence} = marksAt(area.value, area.selectionStart, area.selectionEnd); ui.lang = lang.value; if (fence) play(area, langEdit(area.value, area.selectionStart, area.selectionEnd, fence, lang.value)); };
+  lang.onchange = () => { const {fence} = marksAt(area.value, area.selectionStart, area.selectionEnd); ui.lang = lang.value; if (fence) play(area, codeBlockLanguageEdit(area.value, area.selectionStart, area.selectionEnd, fence, lang.value)); };
   // the bar is one stop of Tab; the arrow keys move inside it
   tools.onkeydown = (event) => {
     const all = stops(), at = all.indexOf(document.activeElement), to = {ArrowRight: (at + 1) % all.length, ArrowLeft: at - 1, Home: 0, End: -1}[event.key];
@@ -1609,7 +1539,7 @@ function markdownTools(area, away = () => false) {
       return;
     }
     if (event.target !== area || event.altKey || event.ctrlKey) return;
-    if (PAIRS[event.key] && a !== b) { event.preventDefault(); play(area, {from: a, to: b, text: event.key + value.slice(a, b) + PAIRS[event.key], a: a + 1, b: b + 1}); }
+    if (AROUND_SELECTION[event.key] && a !== b) { event.preventDefault(); play(area, {from: a, to: b, text: event.key + value.slice(a, b) + AROUND_SELECTION[event.key], a: a + 1, b: b + 1}); }
     if (event.key === "Tab" && !event.shiftKey && a === b && marksAt(value, a, b).fence) { event.preventDefault(); return typeIn(area, "  "); }
     if ((event.key === "Tab" || (event.key === "Enter" && !event.shiftKey)) && listKey(area, event)) event.preventDefault();
   };
@@ -1647,12 +1577,12 @@ function markdownEditor(box, text, done) {
     if (panes.style.height !== was) card.scrollIntoView({block: "nearest"});
   };
   // shortcut: the two sides keep in step by the share of their height, match them block by block when long pieces with large tables drift apart
-  let answer = null; // the side that moves because the other one moved
+  let movedByOtherSide = null;
   const step = (from, to) => {
-    if (answer === from) { answer = null; return; }
+    if (movedByOtherSide === from) { movedByOtherSide = null; return; }
     const room = from.scrollHeight - from.clientHeight, was = to.scrollTop;
     to.scrollTop = room > 0 ? from.scrollTop / room * (to.scrollHeight - to.clientHeight) : 0;
-    if (to.scrollTop !== was) answer = to;
+    if (to.scrollTop !== was) movedByOtherSide = to;
   };
   area.onscroll = () => step(area, view);
   view.onscroll = () => step(view, area);
@@ -1664,7 +1594,7 @@ function markdownEditor(box, text, done) {
     count.textContent = `${words} ${words === 1 ? "word" : "words"} · ${letters} ${letters === 1 ? "character" : "characters"}`;
     seat();
     look();
-    answer = null;
+    movedByOtherSide = null;
     step(area, view);
   };
   card.onkeydown = (event) => {
@@ -1680,7 +1610,7 @@ function markdownEditor(box, text, done) {
   watch.observe($("read"));
   shown();
   start();
-  const keep = () => done(true), noVim = vimFor(area, {language: "markdown", commands: {w: keep, wq: keep, x: keep, q: (force) => done(force ? false : "ask")}}, (name) => { mode.textContent = name; });
+  const keep = () => done(true), noVim = vimFor(area, {language: "markdown", commands: {w: keep, wq: keep, x: keep, q: (force) => done(force ? false : "ask")}}, (name) => showMode(mode, name));
   const signs = () => { [escKey.textContent, doneKey.textContent] = frame.vim ? [":q", ":wq"] : ["Esc", "⌘↵"]; };
   vims.add(signs);
   signs();
@@ -1691,7 +1621,7 @@ let editing = null; // closes the text that the reader has open: true keeps it, 
 const renamed = (data) => { lib.rename(data); return data; };
 /** The picture of a diagram in Read. One that is not drawn yet has its place, and `thumb` fills it. */
 function shownOf(it) {
-  if (!it.svg || bareSvg(it.svg)) return (it.shown = make("span", {className: "dim", textContent: it.svg ? "This diagram is empty" : "Not drawn yet"}));
+  if (!it.svg || pictureHasNoBlock(it.svg)) return (it.shown = make("span", {className: "dim", textContent: it.svg ? "This diagram is empty" : "Not drawn yet"}));
   return (it.shown = pictureIn(it.svg, it.key));
 }
 function pictureIn(svg, name) {
@@ -1782,9 +1712,8 @@ function segment(host, choices, pick) {
 }
 /** The panel shows the settings of the open diagram. */
 function setMarks() {
-  const {layout, sketch} = lookNow();
+  const {sketch} = lookNow();
   press($("themes"), themeKey());
-  press($("layout"), layout);
   press($("direction"), ui.way);
   $("sketch").checked = sketch;
   $("style-name").textContent = cur()?.key || "Diagram";
@@ -1801,7 +1730,7 @@ async function setView(settings) {
 }
 /** Gives the settings of the open diagram to every diagram. It is one step on each of them, tied by `all`: the way back on one takes it back on all. */
 async function applyAll() {
-  const from = cur(), {layout, theme, sketch, colors} = lookNow(), rows = doc.diagrams.map((it) => ({it, before: it.source, text: it === from ? it.source : lib.withSettings(it.source, {"layout-engine": layout, theme, sketch, "theme-overrides": colors})}));
+  const from = cur(), {theme, sketch, colors} = lookNow(), rows = doc.diagrams.map((it) => ({it, before: it.source, text: it === from ? it.source : lib.withSettings(it.source, {theme, sketch, "theme-overrides": colors})}));
   if (rows.every(({before, text}) => before === text)) return say("Every diagram has these settings already");
   const refused = [];
   await Promise.all(rows.map(async (row) => { row.why = await d2.compile(row.text, lib.optionsFor(row.text)).then(() => "", (error) => lib.problemsOf(error)[0].message); }));
@@ -1827,7 +1756,7 @@ function setBack(name, keep = false) {
   if (keep) try { localStorage.setItem("d2-studio:sheet", name); } catch { /* kept for this visit only */ }
 }
 /** The themes of the panel: the reader's own and the twenty of D2, each drawn by D2 itself. They are drawn when the reader first opens the list. */
-const themePicture = (options, salt) => d2.renderSVG(`direction: right\na: "" {b: ""; c: "" {shape: cylinder}; b -> c}`, {layout: "dagre", ...options, pad: 10, noXMLTag: true, salt}).then(asImage);
+const themePicture = (options, salt) => d2.renderSVG(`direction: right\na: "" {b: ""; c: "" {shape: cylinder}; b -> c}`, {layout: "tala", ...options, pad: 10, noXMLTag: true, salt}).then(asImage);
 /** The colors of a diagram as one text to compare, or "" when it does not have all eighteen: then they are a part over the theme of D2. */
 const allColors = (colors) => (colors && ALL_CODES.every((code) => colors[code]) ? ALL_CODES.map((code) => hexOf(colors[code])).join() : "");
 const themeKey = ({theme, colors} = lookNow()) => { const own = allColors(colors); return own ? `own-${ownThemes().find((it) => allColors(it.colors) === own)?.id ?? "here"}` : theme; };
@@ -1851,7 +1780,6 @@ function themes() {
   press(host, themeKey());
 }
 
-// ---------- a theme of the reader ----------
 // D2 names the colors of a theme by codes: [code, what it colors]
 const CODES = {
   Neutral: [["N1", "Text, headers of tables"], ["N2", "Labels of arrows"], ["N3", "Quiet text in Markdown"], ["N4", "Diamonds"], ["N5", "Hexagons, queues"], ["N6", "Code in Markdown"], ["N7", "The sheet"]],
@@ -1861,7 +1789,7 @@ const CODES = {
 const ALL_CODES = Object.values(CODES).flat().map(([code]) => code);
 const SEEDS = [["paper", "Paper"], ["ink", "Ink"], ["primary", "Primary"], ["a", "Accent A"], ["b", "Accent B"]];
 // a diagram that shows every code that the engine draws: it gives the colors of a theme, and it is the example in the editor
-const EXAMPLE = 'grid-columns: 3\ngrid-gap: 56\nuser: User {shape: person}\nshop: Shop {\n  grid-columns: 1\n  cart: Cart\n  pay: Payment {\n    grid-rows: 1\n    check: Check {shape: hexagon}\n    card: Card\n  }\n}\nok: Paid? {shape: diamond}\nmemo: |md\n  **Rule:** pay `once`\n|\ndb: Orders {shape: cylinder}\nbill: Bill {shape: page}\nrow: orders {\n  shape: sql-table\n  id: int {constraint: primary-key}\n  sum: decimal\n}\nuser -> shop: order\nshop -> ok\nok -> bill: yes\nshop -> db: save {style.stroke-dash: 4}\ndb -> row\n';
+const EXAMPLE = 'layout: grid {gap: 56}\nlayout.map: |\n  user ok bill\n  shop memo bill\n  shop db row\n|\nuser: User {shape: person; label.near: outside-top-center}\nshop: Shop {\n  layout: grid {columns: 1}\n  cart: Cart\n  pay: Payment {\n    layout: grid {rows: 1}\n    check: Check {shape: hexagon}\n    card: Card\n  }\n}\nok: Paid? {shape: diamond}\nmemo: |md\n  **Rule:** pay `once`\n|\ndb: Orders {shape: cylinder}\nbill: Bill {shape: page}\nrow: orders {\n  shape: sql-table\n  id: int {constraint: primary-key}\n  sum: decimal\n}\nuser -> shop: order\nshop -> ok\nok -> bill: yes\nshop -> db: save {style.stroke-dash: 4}\ndb -> row\n';
 const bytes = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255), linear = (c) => (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
 const LMS = [[.4122214708, .5363325363, .0514459929], [.2119034982, .6806995451, .1073969566], [.0883024619, .2817188376, .6299787005]], LAB = [[.2104542553, .793617785, -.0040720468], [1.9779984951, -2.428592205, .4505937099], [.0259040371, .7827717662, -.808675766]];
 const UNLAB = [[1, .3963377774, .2158037573], [1, -.1055613458, -.0638541728], [1, -.0894841775, -1.291485548]], UNLMS = [[4.0767416621, -3.3077115913, .2309699292], [-1.2684380046, 2.6097574011, -.3413193965], [-.0041960863, -.7034186147, 1.707614701]];
@@ -1889,7 +1817,7 @@ const seedsOf = (colors) => ({paper: colors.N7, ink: colors.N1, primary: colors.
 const bases = new Map();
 /** The colors of a theme by their codes. The engine gives them only in a picture, so the example is drawn once for each theme; a code that no picture shows is a step from the others. */
 function colorsOf({theme, colors}) {
-  if (!bases.has(theme)) bases.set(theme, d2.renderSVG(EXAMPLE, {layout: "dagre", themeID: theme, noXMLTag: true, salt: "c"}).then((svg) => {
+  if (!bases.has(theme)) bases.set(theme, d2.renderSVG(EXAMPLE, {layout: "tala", themeID: theme, noXMLTag: true, salt: "c"}).then((svg) => {
     const found = Object.fromEntries([...svg.matchAll(/\.[a-z-]+-([A-Z]+\d)\{[a-z-]+:(#\w{6})/g)].map(([, code, hex]) => [code, hex.toUpperCase()]));
     for (const [code, name] of [["N3", "fg-subtle"], ["N6", "canvas-subtle"]]) found[code] ??= new RegExp(`--color-${name}: ?(#\\w{6})`).exec(svg)?.[1].toUpperCase();
     const known = {N1: "#0A0F25", N7: "#FFFFFF", B1: "#0D32B2", ...found}, full = {...fillCodes(seedsOf({B2: known.B1, AA2: known.B1, AB4: known.N7, ...known})), ...Object.fromEntries(Object.entries(known).filter(([, hex]) => hex))};
@@ -1948,7 +1876,7 @@ async function editTheme(own = null) {
   $("theme-codes").replaceChildren(...Object.entries(CODES).map(([group, list]) => make("section", {role: "group", ariaLabel: group}, make("h3", {className: "cap", textContent: group}), ...wells.slice(from, from += list.length).map((it) => it.el))));
   const picture = async () => {
     const mine_ = ++turn, own_ = !sample && doc.diagrams.length ? cur().good ?? cur().source : EXAMPLE;
-    const svg = await drawIn(own_, {...lib.optionsFor(own_), ...(sample && {layout: "dagre", sketch: look.sketch}), themeID: base, themeOverrides: colors, pad: 16, salt: "te"}).catch(() => null);
+    const svg = await drawIn(own_, {...lib.optionsFor(own_), ...(sample && {sketch: look.sketch}), themeID: base, themeOverrides: colors, pad: 16, salt: "te"}).catch(() => null);
     if (svg && mine_ === turn) $("theme-picture").src = asImage(svg);
   };
   const show = () => {
@@ -2032,7 +1960,6 @@ function addDiagram(form) {
     if (doc.diagrams.length) go(doc.diagrams.length - 1); else bareSheet();
   }});
 }
-// ---------- a diagram leaves the page, and takes a new name ----------
 const HEAD = /^(#{2,6})[ \t]+(.+?)\s*#*$/; // the title of the page is no name of one diagram
 /** A piece of the page with the empty lines that it needs around it: `lead` stands before the first piece, and the last one ends the page. */
 const pieceOf = (text, lead, last) => (text ? `${lead}${text}${last ? "\n" : "\n\n"}` : last ? "\n" : lead);
@@ -2162,8 +2089,7 @@ function gallery() {
   $("gallery").showModal();
 }
 
-// ---------- the history of a diagram: one line of steps, and the place in it that is on the sheet ----------
-const BURST = 2000; // edits of the text that are less than this apart are one step
+const ONE_STEP_WITHIN_MS = 2000;
 /** What a text changed against the one before it: its first changed line, and how many lines came and left. */
 function diffOf(before, after) {
   const a = before.split("\n"), b = after.split("\n");
@@ -2190,7 +2116,7 @@ const settle = (it) => { if (!/^(INSERT|REPLACE|COMMAND)$/.test(it.vim)) queueMi
 function typed(it) {
   const last = it.steps[it.at], now = Date.now();
   if (it.vim) settle(it);
-  if (it.burst && (it.vim || now - last.at < BURST)) {
+  if (it.burst && (it.vim || now - last.at < ONE_STEP_WITHIN_MS)) {
     Object.assign(last, {text: it.source, at: now, ...diffOf(it.steps[it.at - 1].text, it.source)});
     if (last.text === it.steps[it.at - 1].text) { it.steps.pop(); it.at--; it.burst = false; } // the burst ends where it began
     time();
@@ -2277,7 +2203,6 @@ $("history").addEventListener("toggle", (event) => { if (event.newState === "ope
 $("history-back").querySelector("button").onclick = async () => { await bringBack(cur()); $("history-list").querySelector("[aria-current]").focus(); };
 rove($("history-list"), () => [...$("history-list").querySelectorAll("button")]);
 
-// ---------- notes in the margin ----------
 // A note is {id, diagram, block, label, text, at} as in the comments file of the skill (isComment in scripts/lib/concept.mjs), and it can have intents, by (who wrote it),
 // resolved (the time when it was), replies [{id, text, at, by}], and the answer of the agent.
 const newId = () => [...crypto.getRandomValues(new Uint8Array(6))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -2489,7 +2414,6 @@ $("composer").onsubmit = (event) => {
 $("note-text").onkeydown = (event) => noteKeys(event, () => $("composer").requestSubmit(), $("intents"));
 $("note-list").addEventListener("scroll", place);
 
-// ---------- what the reader takes away ----------
 async function copy(text, what) {
   try { await navigator.clipboard.writeText(text); say(/[.]$/.test(what) ? what : `${what} copied`); } catch { say("The browser did not allow the copy.", true); }
 }
@@ -2504,7 +2428,6 @@ function reviewNow() {
     + (textEdited() ? `\n\n## The text of the page changed\n\nThe whole page as Markdown, with the reader's text and diagrams:\n\n${markdownNow()}` : "");
 }
 const review = () => { const left = doc.comments.filter((note) => !isOpen(note)).length; return copy(reviewNow(), left ? `Review copied, without ${many(left, "resolved note")}.` : "Review for the agent"); };
-/** The page as a concept file. */
 const markdownNow = () => lib.conceptText(doc);
 const svgNow = () => drawIn(cur().good ?? cur().source, lib.optionsFor(cur().good ?? cur().source, ui.board));
 /** For the skill's `look` command: a PNG of every board, {pictures: [{n, key, board, png}], errors}. */
@@ -2524,7 +2447,6 @@ async function pictures() {
   } catch (error) { errors.push(...lib.problemsOf(error).map(({from, message}) => `${key || `diagram ${n + 1}`}: ${from ? `line ${from[0] + 1}: ` : ""}${message}`)); }
   return {pictures: list, errors};
 }
-/** What `head` says about the page to a browser, a search engine, and a link preview, from the text as it is now. */
 function describe(head) {
   const summary = lib.summaryOf(doc, markdown);
   head.querySelector("title").textContent = doc.title;
@@ -2539,34 +2461,30 @@ async function pageNow() {
   const main = $("read").cloneNode(true), palette = doc.diagrams.length ? await paletteFor(doc.diagrams[0]).catch(() => "") : "";
   main.hidden = false;
   main.className = "still";
-  // the page to read has no tabs: every other board stands below its diagram, under its name
   await Promise.all([...main.querySelectorAll(":scope > figure")].map(async (figure, n) => {
     const it = doc.diagrams[n], text = it.good ?? it.source, compiled = await d2.compile(text, lib.optionsFor(text)).catch(() => null); // a text that never drew has no picture here either
-    if (it.front) figure.querySelector("img").remove(); // its picture is that of a later board, which stands below
+    if (it.front) figure.querySelector("img").remove();
     if (compiled) figure.after(...(await Promise.all(lib.boardsOf(compiled.diagram).filter(Boolean).map(async (board) => {
       const [kind, name] = lib.titleOf(board), svg = await pictureOf(text, board, "t");
-      return bareSvg(svg) ? "" : make("figure", {}, make("div", {className: "frame"}, pictureIn(svg, `${it.key}, ${name}`)), make("figcaption", {}, make("span", {className: "cap", textContent: kind}), make("span", {textContent: name})));
+      return pictureHasNoBlock(svg) ? "" : make("figure", {}, make("div", {className: "frame"}, pictureIn(svg, `${it.key}, ${name}`)), make("figcaption", {}, make("span", {className: "cap", textContent: kind}), make("span", {textContent: name})));
     }))).filter(Boolean));
   }));
   for (const frame of main.querySelectorAll(".frame")) if (!frame.querySelector("img")) frame.closest("figure").remove(); // a diagram with nothing on it
   for (const frame of main.querySelectorAll(".frame")) frame.replaceWith(make("div", {className: "frame"}, frame.querySelector("img")));
   for (const extra of main.querySelectorAll(".edit, .blank, .copy")) extra.remove();
-  // it holds none of the libraries, but each picture carries a part of a font of the engine, and its icons
   const held = main.querySelector(".frame") ? `Fonts in the pictures: Source Sans Pro, Source Code Pro, Fuzzy Bubbles (SIL Open Font License 1.1)${Object.values(doc.icons).some((copy) => main.innerHTML.includes(encodeURIComponent(copy))) ? ". Icons: icons.d2lang.com" : ""}` : "";
   main.querySelector(".made button").replaceWith(held && make("span", {textContent: held}));
   return `<!DOCTYPE html>\n<html lang="${escape(doc.lang)}" data-back="${root.dataset.back}" style="${escape(palette)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
     + [...describe(pristine.querySelector("head").cloneNode(true)).querySelectorAll("title, meta[name=description], meta[property], meta[name=generator]")].map((it) => it.outerHTML).join("")
     + `<meta http-equiv="Content-Security-Policy" content="${PICTURES}"><style>${$("css").textContent}\nhtml, body { height: auto; } body { overflow: auto; }</style></head><body>${main.outerHTML}</body></html>\n`;
 }
-const PICTURES = "img-src data: blob:"; // as in studio.html: a picture never comes from the network
-/** This studio with the reader's changes, as one file that holds the engine. */
+const PICTURES = "img-src data: blob:";
 async function studioNow() {
   const page = pristine.cloneNode(true);
   // what the host of an artifact added to the page stays behind
   for (const extra of page.querySelectorAll("script:not(#data, #main, [type='text/plain']), style:not(#css), link:not([rel=icon]), meta[http-equiv]:not([content='img-src data: blob:']), base")) extra.remove();
   describe(page.querySelector("head"));
   page.querySelector("#data").textContent = JSON.stringify(dataNow()).replaceAll("<", "\\u003c");
-  // the artifact has its parts as files beside it; the offline page holds them as text
   for (const [id, file] of Object.entries(PARTS)) if (!page.querySelector(`#${id}`)) {
     const answer = await fetch(new URL(file, document.baseURI));
     if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
@@ -2620,18 +2538,18 @@ $("export").addEventListener("toggle", (event) => {
 });
 $("keep").addEventListener("toggle", (event) => { if (event.newState === "open") $("keep-save").focus(); });
 
-// ---------- every action by name ----------
 function commands() {
   const list = [], add = (group, name, run, hint = "") => list.push({group, name, run, hint}), reading = app.dataset.mode === "read";
-  const some = doc.diagrams.length > 0; // a page with no diagram has the text to read and the forms: the rest needs a diagram
+  const hasDiagrams = doc.diagrams.length > 0; // a page with no diagram has the text to read and the forms: the rest needs a diagram
   add("Draw", "New diagram: blank, or from a form", gallery, "I");
   add("Draw", "Blank diagram", () => addDiagram(BLANK));
-  if (some) {
+  if (hasDiagrams) {
     add("Draw", "Add a block", () => newBlock(), "B");
     add("Draw", "Note on the selection", compose, "C");
     add("Draw", "Undo", undo, "⌘Z");
     add("Draw", "Redo", redo, "⇧⌘Z");
     add("Draw", "Format the D2 text", format);
+    if (cur().problems?.some(({from}) => from)) add("Draw", "Next problem in the D2 text", () => { showCode(true); editorOf(cur()).nextProblem(); }, "F8");
     add("View", "Fit the diagram", () => fit(), "F");
   }
   add("View", reading ? "Open the studio" : "Read the page", () => (reading ? $("mode-studio").click() : mode("read")));
@@ -2646,9 +2564,9 @@ function commands() {
   add("View", "Licenses", () => $("licenses").showModal());
   doc.diagrams.forEach((it, n) => add("Go to", it.key || `Diagram ${n + 1}`, () => go(n)));
   for (const board of ui.boards) if (board) add("Board", board, () => goBoard(board));
-  if (some && !reading && framesNow().length) add("Board", "Play the boards one after another", playBoards);
+  if (hasDiagrams && !reading && framesNow().length) add("Board", "Play the boards one after another", playBoards);
   if (ui.last) add("Draw", `Bring back “${ui.last.it.key || "Diagram"}”`, bringLast);
-  if (some && !reading) { // the settings of the open diagram
+  if (hasDiagrams && !reading) {
     const {sketch} = lookNow(), open = cur();
     add("This diagram", "Rename diagram", () => nameDiagram(open));
     add("This diagram", "Delete diagram", () => deleteDiagram(open));
@@ -2657,14 +2575,13 @@ function commands() {
     for (const [group, names] of Object.entries(lib.THEMES)) for (const [id, name] of Object.entries(names)) add(`${group} theme`, name, () => wear(+id));
     for (const own of ownThemes()) add("Your theme", own.name, () => useTheme(own));
     add("Your theme", "New theme", () => editTheme());
-    for (const [value, name] of LAYOUTS) add("Layout", name, () => setView({"layout-engine": value}));
     for (const [value, , name] of DIRECTIONS) add("Direction", name, () => turn(value));
   }
   for (const [value, name] of BACKS) add("Background", name, () => setBack(value, true));
   for (const form of doc.forms) add("Form", `${nice(form.name)}: ${form.says}`, () => addDiagram(form));
   for (const [name, [label]] of Object.entries(OUT)) if (root.dataset.save !== "off" || label.startsWith("Copy")) add("Export", label, () => take(name));
   if (reviewed()) add("Export", "Copy the review for the agent", review);
-  if (some && !reading) for (const [id, {label}] of ui.places) if (!isArrow(id)) add("Block", label.replaceAll("\n", " "), () => select(id));
+  if (hasDiagrams && !reading) for (const [id, {label}] of ui.places) if (!isArrow(id)) add("Block", label.replaceAll("\n", " "), () => select(id));
   return list;
 }
 function listCommands() {
@@ -2678,7 +2595,7 @@ function listCommands() {
 function run(n) {
   const it = ui.found[n];
   $("palette").close();
-  if (held()) return; // the card with the reader's words asks first; the text of the page is kept by itself
+  if (held()) return;
   it?.run();
 }
 function palette() {
@@ -2699,7 +2616,6 @@ $("palette-input").onkeydown = (event) => {
   rows[next].scrollIntoView({block: "nearest"});
 };
 
-// ---------- the frame ----------
 /** Sets the frame and keeps it: which panels show, where the D2 text stands and how large it is, the lines, the map. */
 function lay(part = {}) {
   Object.assign(frame, part);
@@ -2709,7 +2625,7 @@ function lay(part = {}) {
   app.style.setProperty("--code-h", frame.h ? `${frame.h}px` : "");
   for (const [id, on] of [["toggle-code", frame.code], ["toggle-notes", frame.notes], ["turn", frame.dock === "bottom"], ["text-lines", frame.textLines], ["note-lines", frame.noteLines], ["toggle-map", frame.map]]) $(id).ariaPressed = String(Boolean(on));
   for (const button of document.querySelectorAll(".vim")) button.ariaPressed = String(frame.vim);
-  $("vim-mode").textContent = cur()?.vim ?? "";
+  showMode($("vim-mode"), cur()?.vim ?? "");
   $("glow-on").checked = frame.glow;
   if (!frame.glow) $("glow").classList.remove("on");
   // the same two buttons in both views: the left one is the D2 text of a diagram or the outline of the page, the right one the notes
@@ -2747,10 +2663,9 @@ $("turn").onclick = () => lay({dock: frame.dock === "bottom" ? "side" : "bottom"
 $("text-lines").onclick = () => lay({textLines: !frame.textLines});
 $("note-lines").onclick = () => lay({noteLines: !frame.noteLines});
 $("toggle-map").onclick = () => lay({map: !frame.map});
-/** One view fades into the other, where the browser can do that. */
-const swap = (run) => (document.startViewTransition && ui.motion ? document.startViewTransition(run) : run());
-$("mode-read").onclick = () => swap(() => mode("read"));
-$("mode-studio").onclick = () => (doc.diagrams.length ? swap(() => mode("studio")) : gallery());
+const fadeBetweenViews = (run) => (document.startViewTransition && ui.motion ? document.startViewTransition(run) : run());
+$("mode-read").onclick = () => fadeBetweenViews(() => mode("read"));
+$("mode-studio").onclick = () => (doc.diagrams.length ? fadeBetweenViews(() => mode("studio")) : gallery());
 $("open-palette").onclick = () => palette();
 $("open-help").onclick = () => $("help").showModal();
 $("help-close").onclick = () => $("help").close();
@@ -2760,7 +2675,6 @@ $("license-rows").onclick = (event) => {
   if (row) { row.hidden = !row.hidden; button.ariaExpanded = String(!row.hidden); }
 };
 $("gallery-close").onclick = () => $("gallery").close();
-// a page with no diagram has no sheet to draw on: it is the text to read, or the forms to pick from
 $("gallery").addEventListener("close", () => { if (!doc.diagrams.length) mode("read"); });
 $("review").onclick = review;
 $("format").onclick = format;
@@ -2778,9 +2692,8 @@ $("undo").onclick = undo;
 $("redo").onclick = redo;
 $("banner").onclick = () => { const first = cur().problems?.[0]; showCode(true); if (first?.from) editorOf(cur()).select(first.from, first.to); };
 $("sketch").onchange = (event) => setView({sketch: event.target.checked});
-const LAYOUTS = [["tala", "TALA"], ["elk", "ELK"], ["dagre", "dagre"]], DIRECTIONS = [["down", "↓", "Down"], ["right", "→", "Right"], ["up", "↑", "Up"], ["left", "←", "Left"]];
+const DIRECTIONS = [["down", "↓", "Down"], ["right", "→", "Right"], ["up", "↑", "Up"], ["left", "←", "Left"]];
 const turn = (way) => (ui.board ? put(`${ui.board}.direction`, way) : setView({direction: way}));
-segment($("layout"), LAYOUTS, (layout) => setView({"layout-engine": layout}));
 segment($("direction"), DIRECTIONS, turn);
 $("apply-all").onclick = () => applyAll();
 segment($("back"), BACKS, (name) => setBack(name, true));
@@ -2815,7 +2728,7 @@ addEventListener("keydown", (event) => {
   if (document.querySelector("dialog[open]")) return;
   if (mod && key === "\\") { event.preventDefault(); return showCode(!frame.code); }
   if (mod && key === ".") { event.preventDefault(); return showNotes(!frame.notes); }
-  if (card) { if (key === "escape" && escapes() && !document.querySelector(":popover-open")) card.leave(); return; } // the focus is beside an open card: the keys of the sheet wait
+  if (card) { if (key === "escape" && escapes() && !document.querySelector(":popover-open")) card.leave(); return; }
   if (key === "escape") {
     if (ui.play) stopPlay(); else if (ui.linking) ui.linking = null; else if (ui.menu) { ui.menu = null; quick(); place(); } else if (ui.sel && !typing) select(null);
     return;
@@ -2837,7 +2750,6 @@ addEventListener("keydown", (event) => {
   act_();
 });
 
-// ---------- start ----------
 let back = null;
 try { back = localStorage.getItem("d2-studio:sheet"); } catch { /* storage blocked: a plain sheet */ }
 setBack(BACKS.some(([name]) => name === back) ? back : "none"); // a plain sheet, until the reader picks a pattern
@@ -2857,4 +2769,4 @@ if (doc.diagrams.length) {
   await drawn;
   thumbs();
 } else gallery();
-if (opened.clean === snap() && older().length) say("This browser keeps your changes of another copy or build of this page. They are not in this page.", false, {label: "Show them", run: () => $("keep").showPopover({source: $("state")})});
+if (opened.clean === snap() && keptByOtherCopies().length) say("This browser keeps your changes of another copy or build of this page. They are not in this page.", false, {label: "Show them", run: () => $("keep").showPopover({source: $("state")})});

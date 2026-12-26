@@ -12,10 +12,9 @@ const {dataOf} = await import(skillUrl("scripts/lib/page.mjs"));
 
 const COMMAND = join(SKILL, "scripts/workbench.mjs");
 const run = (...args) => { const {status, stdout, stderr} = spawnSync(process.execPath, [COMMAND, ...args], {encoding: "utf8"}); return {status, out: stdout + stderr}; };
-const HEAD = "vars: {\n  d2-config: {\n    layout-engine: tala\n    theme: 0\n    sketch: false\n  }\n}\ndirection: right\n"; // 8 lines
+const HEAD = "vars: {\n  d2-config: {\n    layout-engine: tala\n    theme: 0\n    sketch: false\n  }\n}\ndirection: right\n";
 const GOOD = `${HEAD}a\nb\na -> b: go\n`, LOOSE = `${HEAD}a\nb\na->b:   go\n`, BROKEN = `${HEAD}a\na -> {\n`, TYPO = `${HEAD}orders\nshop\norders -> shpo\n`;
 const md = (...texts) => `# Title\n\nSome  *odd*   prose.  \n${texts.map((text, n) => `\n## Part ${n + 1}\n\n\`\`\`d2\n${text}\`\`\`\n`).join("")}\n\tThe end`;
-/** Runs `work` in a folder of its own; `write(name, text)` gives the path of a new file there. */
 const inFolder = (work) => { const dir = mkdtempSync(join(tmpdir(), "d2-check-test-")); try { return work(dir, (name, text) => { const path = join(dir, name); writeFileSync(path, text); return path; }); } finally { rmSync(dir, {recursive: true, force: true}); } };
 
 test("check takes a Markdown file and a D2 file, and writes nothing", () => inFolder((dir, write) => {
@@ -54,7 +53,7 @@ test("build makes a page of a D2 file, under the name of the file", () => inFold
   assert.equal(run("serve", file).status, 2, "serve takes only Markdown");
 }));
 
-test("fmt formats the D2 texts and leaves every other byte", () => inFolder((dir, write) => {
+test("fmt formats the D2 texts and leaves every other byte, also the BOM and the line breaks of Windows", () => inFolder((dir, write) => {
   const file = write("c.md", md(LOOSE, GOOD, LOOSE)), read = () => readFileSync(file, "utf8");
   const dry = run("fmt", file, "--check");
   assert.equal(dry.status, 1);
@@ -63,7 +62,6 @@ test("fmt formats the D2 texts and leaves every other byte", () => inFolder((dir
   assert.equal(run("fmt", file).status, 0);
   assert.equal(read(), md(GOOD, GOOD, GOOD));
   assert.equal(run("fmt", file, "--check").status, 0);
-  // the line breaks and the mark at the start of a file of Windows stay
   const windows = (text) => `\uFEFF${text.replaceAll("\n", "\r\n")}`, other = write("w.md", windows(md(LOOSE)));
   assert.equal(run("fmt", other).status, 0);
   assert.equal(readFileSync(other, "utf8"), windows(md(GOOD)));
@@ -77,8 +75,7 @@ test("fmt of a D2 file, also without a line break at its end", () => inFolder((d
   }
 }));
 
-test("fmt writes nothing when one text does not compile", () => inFolder((dir, write) => {
-  // the formatter alone takes the second one: only the compiler knows the styles
+test("fmt writes nothing when one text does not compile, also one that the formatter alone takes", () => inFolder((dir, write) => {
   for (const [bad, line] of [[BROKEN, 33], [`${HEAD}a\na.style.nope: 3\n`, 33]]) {
     const file = write("c.md", md(LOOSE, bad)), {status, out} = run("fmt", file);
     assert.equal(status, 1, out);

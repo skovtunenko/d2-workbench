@@ -4,7 +4,7 @@ import {accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync,
 import {basename, dirname, join, resolve, sep} from "node:path";
 import {parseArgs} from "node:util";
 import {findChrome, lookAt} from "./lib/chrome.mjs";
-import {commentsFile, ConceptError, nameOf, parseConcept, plain, readComments, targetOf, writeAll, writeWhole} from "./lib/concept.mjs";
+import {commentsFile, ConceptError, fileBehindLinks, nameOf, parseConcept, plain, readComments, writeAll, writeWhole} from "./lib/concept.mjs";
 import {conceptText, keysOf, rename} from "../assets/page-lib.js";
 import {findIcons} from "./lib/d2-icons.mjs";
 import {withD2} from "./lib/engine.mjs";
@@ -48,7 +48,6 @@ const TEXT = "a Markdown file (.md) or a D2 file (.d2)", PAGE = "a page that bui
 const TAKES = {build: TEXT, check: TEXT, fmt: TEXT, export: `${TEXT}, or ${PAGE}`, look: PAGE, serve: "a Markdown file (.md)", unpack: PAGE};
 const OPTIONS = {build: ["out", "artifact"], check: [], fmt: ["check"], look: ["out"], export: ["format", "out", "animate", "single"], serve: ["port"], unpack: ["out"], icons: []};
 
-/** The concept of a Markdown file, or of a .d2 file: one diagram under the name of the file. */
 function conceptOf(file, command) {
   if (!/\.(md|d2)$/.test(file)) throw new Usage(`${file}: ${command} takes ${TAKES[command]}`);
   const text = readFileSync(file, "utf8");
@@ -61,76 +60,67 @@ function conceptOf(file, command) {
   Object.assign(concept.diagrams[0], {source: plain(text), line: 1});
   return concept;
 }
-/** Prints the warnings, and stops at an error. */
 function report({errors, warnings = []}) {
   for (const text of warnings) console.log(`warning: ${text}`);
   if (errors.length) throw new ConceptError(errors.join("\n"));
 }
-/** The nearest folder on a path that is there already. A file in its place is a wrong call. */
-function folderAt(path, next) {
+function nearestExistingFolder(path, next) {
   let near = path;
   while (!existsSync(near)) near = dirname(near);
   if (!statSync(near).isDirectory()) throw new Usage(`${near} is a file, not a folder; ${next}`);
   return near;
 }
-/** Stops when `out` cannot be a file. */
-function fileAt(out) {
+function refuseFolder(out) {
   if (existsSync(out) && statSync(out).isDirectory()) throw new Usage(`${out} is a folder; name a file with -o`);
-  folderAt(dirname(out), "name another file with -o");
+  nearestExistingFolder(dirname(out), "name another file with -o");
 }
-/** A path without its links, also when nothing is there yet; in small letters, because many systems do not tell the case of a name apart. */
 function placeOf(path) {
-  const file = targetOf(path);
+  const file = fileBehindLinks(path);
   return (existsSync(file) ? file : join(placeOf(dirname(file)), basename(file))).toLowerCase();
 }
-/** Stops when a folder to write into holds a file that the command did not make; `made` says of a name whether it did. */
+const SYSTEM_FILE_OF_OPENED_FOLDER = /^(\.DS_Store|Thumbs\.db|desktop\.ini)$/;
 function onlyOwn(folder, made, command, option) {
-  folderAt(folder, `name a new or empty folder with ${option}`);
-  // a system puts its own files into a folder that a person opens
-  const foreign = existsSync(folder) && readdirSync(folder).sort().find((name) => !/^(\.DS_Store|Thumbs\.db|desktop\.ini)$/.test(name) && !made(name));
+  nearestExistingFolder(folder, `name a new or empty folder with ${option}`);
+  const foreign = existsSync(folder) && readdirSync(folder).sort().find((name) => !SYSTEM_FILE_OF_OPENED_FOLDER.test(name) && !made(name));
   if (foreign) throw new ConceptError(`${folder} holds ${foreign}, which ${command} did not make; name a new or empty folder with ${option}`);
 }
-const SIGNS = {svg: / (?:data-d2-version|d2Version)=/, png: /\x89PNG/, pdf: /%PDF-/, gif: /GIF8/}; // d2Version: an SVG that plays its boards
-/** Whether a file has a name that `export` and `look` give, and is a picture. */
-// shortcut: a png, pdf, or gif of the user with such a name, "1.png", counts as made here; write a mark into the pictures when that costs somebody a file
-const isPicture = (folder, formats) => (name) => {
+const markAfterPicture = (format) => format === "svg" ? "\n<!-- made by d2-workbench -->\n" : "\n% made by d2-workbench\n";
+const withMark = (picture, format) => Buffer.concat([Buffer.from(picture), Buffer.from(markAfterPicture(format))]);
+const isOwnPicture = (folder, formats) => (name) => {
   const path = join(folder, name), format = /^(?:\d+(?:-[\p{L}\p{N}]+)*|all(?=\.pdf$))\.(\w+)$/u.exec(name)?.[1];
-  return formats.includes(format) && lstatSync(path).isFile() && SIGNS[format].test(readFileSync(path, "latin1").slice(0, 300));
+  return formats.includes(format) && lstatSync(path).isFile() && readFileSync(path, "latin1").endsWith(markAfterPicture(format));
 };
-const MOST_ICONS = 40; // lines of `icons`
+const MAX_ICON_LINES = 40;
 const many = (list, one) => `${list.length} ${one}${list.length === 1 ? "" : "s"}`;
 
 const commands = {
   async build(file, {out = `${file.replace(/\.(md|d2)$/, "")}.html`, artifact}) {
     const concept = conceptOf(file, "build");
     if (resolve(out) === resolve(file)) throw new Usage("-o names the concept file itself");
-    fileAt(out);
+    refuseFolder(out);
     // whoever gets a built page comes for the explanation; a page to edit comes from serve
     if (!/^open:/m.test(concept.head)) concept.settings.open = "read";
-    const page = artifact && join(artifact, "index.html"), name = nameOf(file).replace(/\.d2$/, ""), parts = [];
-    // the folder of an earlier build has a page of this skill, and the other files are its parts
+    const page = artifact && join(artifact, "index.html"), name = nameOf(file).replace(/\.d2$/, ""), partsOfEveryPage = [];
     if (artifact) {
-      onlyOwn(artifact, (name) => statSync(page, {throwIfNoEntry: false})?.isFile() && (name !== "index.html" || dataOf(readFileSync(page, "utf8"))), "build", "--artifact");
-      pageOf(dataFor(concept, {name, comments: []}), parts); // for the parts, which are the same for every page
-      const both = [page, ...parts.map(([part]) => join(artifact, part))].find((path) => `${placeOf(path)}${sep}`.startsWith(`${placeOf(out)}${sep}`));
+      const isPageOrPartOfEarlierBuild = (name) => statSync(page, {throwIfNoEntry: false})?.isFile() && (name !== "index.html" || dataOf(readFileSync(page, "utf8")));
+      onlyOwn(artifact, isPageOrPartOfEarlierBuild, "build", "--artifact");
+      pageOf(dataFor(concept, {name, comments: []}), partsOfEveryPage);
+      const both = [page, ...partsOfEveryPage.map(([part]) => join(artifact, part))].find((path) => `${placeOf(path)}${sep}`.startsWith(`${placeOf(out)}${sep}`));
       if (both) throw new Usage(`-o names ${out}, which --artifact needs for ${both}; name another file with -o`);
-      accessSync(folderAt(artifact), constants.W_OK); // before the page is written: both or none
+      accessSync(nearestExistingFolder(artifact), constants.W_OK); // before the page is written: both or none
     }
     for (const path of [out, ...(artifact ? [page] : [])]) if (existsSync(path)) {
-      // the reader's comments and edits in a page exist nowhere else until they are unpacked
-      const old = dataOf(readFileSync(path, "utf8")), known = new Map(readComments(commentsFile(file)).map((it) => [it.id, it.text]));
+      const old = dataOf(readFileSync(path, "utf8"));
       if (!old) throw new ConceptError(`${path} exists and is not a page of this skill; name another file with -o`);
-      // a page of an earlier version does not hold what it was built with: there, a comment counts as new when the file does not have its words
-      const changed = old.built ? ["prose", "comments"].some((key) => JSON.stringify(old[key]) !== JSON.stringify(old.built[key])) : old.comments.some((it) => known.get(it.id) !== it.text);
-      // without a comments file the page may hold the only copy of its comments: an applied comment leaves the list, and the file stays
-      const lone = old.comments.length > 0 && !existsSync(commentsFile(file));
-      if (changed || lone || old.diagrams.some((it) => it.source !== it.built)) throw new ConceptError(`${path} holds comments or edits that ${file} may not have; unpack it and compare, then delete it or name another file with -o`);
+      const changed = ["prose", "comments"].some((key) => JSON.stringify(old[key]) !== JSON.stringify(old.built[key]));
+      const mayHoldOnlyCopyOfComments = old.comments.length > 0 && !existsSync(commentsFile(file));
+      if (changed || mayHoldOnlyCopyOfComments || old.diagrams.some((it) => it.source !== it.built)) throw new ConceptError(`${path} holds comments or edits that ${file} may not have; unpack it and compare, then delete it or name another file with -o`);
     }
     const {html, ...found} = await withD2((d2) => renderPage(d2, concept, {file, name, comments: readComments(commentsFile(file))}));
     report(found);
-    writeAll([[out, html], ...(artifact ? [[page, pageOf(dataOf(html), [])], ...parts.map(([part, text]) => [join(artifact, part), text])] : [])]);
+    writeAll([[out, html], ...(artifact ? [[page, pageOf(dataOf(html), [])], ...partsOfEveryPage.map(([part, text]) => [join(artifact, part), text])] : [])]);
     console.log(`OK ${out}: ${concept.diagrams.length} diagrams, ${(html.length / 1e6).toFixed(1)} MB`);
-    if (artifact) console.log(`OK ${artifact}: index.html and ${parts.length} parts`);
+    if (artifact) console.log(`OK ${artifact}: index.html and ${partsOfEveryPage.length} parts`);
   },
   async check(file) {
     const concept = conceptOf(file, "check");
@@ -146,9 +136,8 @@ const commands = {
     for (const [n, {source, line, key}] of [...diagrams.entries()].reverse()) if (texts[n] !== source) {
       changed.unshift(`${file}:${line}: diagram "${key}"`);
       const old = source.split("\n"), now = texts[n].split("\n"), end = lines[line - 1].endsWith("\r") ? "\r" : "";
-      // a D2 file can end without a line break; a block of a Markdown file ends before the line of its fence
-      const open = old.at(-1) !== "";
-      lines.splice(line - 1, old.length - (open ? 0 : 1), ...now.slice(0, -1).map((text) => text + end), ...(open ? [""] : []));
+      const endsWithoutLineBreak = old.at(-1) !== "";
+      lines.splice(line - 1, old.length - (endsWithoutLineBreak ? 0 : 1), ...now.slice(0, -1).map((text) => text + end), ...(endsWithoutLineBreak ? [""] : []));
     }
     if (check && changed.length) throw new ConceptError(`fmt would change:\n${changed.join("\n")}`);
     if (changed.length) writeWhole(file, bom + lines.join("\n"));
@@ -163,12 +152,11 @@ const commands = {
     if (single && format !== "pdf") throw new Usage("--single is for pdf");
     const data = file.endsWith(".html") ? dataOf(readFileSync(file, "utf8")) : null;
     if (file.endsWith(".html") && !data) throw new Usage(`${file} is not a page of this skill`);
-    onlyOwn(out, isPicture(out, FORMATS), "export", "-o");
+    onlyOwn(out, isOwnPicture(out, FORMATS), "export", "-o");
     if (data) rename(data);
-    // the texts of a page as `unpack` writes them
     const concept = data ? parseConcept(conceptText(data), data.name) : conceptOf(file, "export"), place = data ? `${file} (unpacked)` : file;
     if (!concept.diagrams.length) throw new ConceptError(`${file}: no diagram to export`);
-    if (!data) readComments(commentsFile(file)); // a broken file stops here as it stops build
+    if (!data) readComments(commentsFile(file));
     const chrome = format === "svg" ? null : findChrome();
     if (format !== "svg" && !chrome) { console.error("no Chrome found; set CHROME_BIN to its path"); return 2; }
     if (format === "gif" && !hasFfmpeg()) { console.error("no ffmpeg found, which makes the gif; install it, or export svg with --animate"); return 2; }
@@ -176,24 +164,23 @@ const commands = {
       const found = await checkDiagrams(d2, concept, {file: place, icons: data?.icons});
       if (!data) report(found);
       const drawn = await drawAll(d2, concept.diagrams, {file: place, animate: ms, icons: data?.icons});
-      // the reader of a page may draw a block that nobody declared: only what D2 refuses is an error there
       report(data ? {errors: drawn.errors, warnings: [...found.errors.filter((it) => !drawn.errors.includes(it)), ...found.warnings]} : drawn);
       return drawn.pictures;
     });
     const files = chrome ? await inChrome(chrome, pictures, format, ms, single) : pictures.map((it) => it.svg);
     if (!files) { console.error(`${chrome} did not run`); return 2; }
     const paths = pictures.map(({name}) => join(out, `${single ? "all" : name}.${format}`));
-    writeAll(files.map((data, n) => [paths[n], data]));
+    writeAll(files.map((data, n) => [paths[n], withMark(data, format)]));
     pictures.forEach(({key, board}, n) => console.log(`${paths[n]}${single ? ` page ${n + 1}` : ""}  ${key}${board && ` (${board})`}`));
     console.log(`OK ${out}: ${many(files, "file")}`);
   },
   async look(file, {out = `${file.replace(/\.html$/, "")}-png`}) {
     if (!dataOf(readFileSync(file, "utf8"))) throw new Usage(`${file}: look takes ${TAKES.look}`);
-    onlyOwn(out, isPicture(out, ["png"]), "look", "-o");
+    onlyOwn(out, isOwnPicture(out, ["png"]), "look", "-o");
     const chrome = findChrome(), result = chrome && await lookAt(chrome, resolve(file));
     if (!result) { console.error(chrome ? `${chrome} did not run` : "no Chrome found; set CHROME_BIN to its path"); return 2; }
     const pictureName = namer(), paths = result.pictures.map(({n, board}) => join(out, `${pictureName(n, board)}.png`));
-    writeAll(result.pictures.map(({png}, i) => [paths[i], Buffer.from(png, "base64")]));
+    writeAll(result.pictures.map(({png}, i) => [paths[i], withMark(Buffer.from(png, "base64"), "png")]));
     result.pictures.forEach(({key, board}, i) => console.log(`${paths[i]}  ${key}${board && ` (${board})`}`));
     if (result.errors.length) throw new ConceptError(result.errors.join("\n"));
     console.log("OK the page draws every diagram itself");
@@ -211,20 +198,19 @@ const commands = {
   async unpack(file, {out = `${file.replace(/\.html$/, "")}.md`}) {
     const data = dataOf(readFileSync(file, "utf8")), notes = commentsFile(out);
     if (!data) throw new Usage(`${file} is not a page of this skill`);
-    fileAt(out);
+    refuseFolder(out);
     for (const path of [out, notes]) if (existsSync(path)) throw new ConceptError(`${path} exists; name another file with -o, then compare the two`);
-    rename(data); // a page of an earlier version keeps the old name of a diagram whose heading the reader changed
     const markdown = conceptText(data), names = (list) => list.map((it) => `"${it.key}"`).join(", ");
     writeAll([[out, markdown], [notes, `${JSON.stringify(data.comments, null, 2)}\n`]]);
     const edited = data.diagrams.filter((it) => it.built !== null && it.source !== it.built), added = data.diagrams.filter((it) => it.built === null);
-    const changed = [edited.length && `changed ${names(edited)}`, added.length && `added ${names(added)}`, data.built && JSON.stringify(data.prose) !== JSON.stringify(data.built.prose) && "changed the text between the diagrams"].filter(Boolean);
+    const changed = [edited.length && `changed ${names(edited)}`, added.length && `added ${names(added)}`, JSON.stringify(data.prose) !== JSON.stringify(data.built.prose) && "changed the text between the diagrams"].filter(Boolean);
     console.log(`OK ${out}: ${changed.length ? `the reader ${changed.join("; ")}` : "the reader changed nothing"}\nOK ${notes}: ${data.comments.length} comments`);
     for (const {n} of data.gone ?? []) console.log(`deleted by the reader: "${keysOf(data.built.prose)[n]}"`);
   },
   icons(word) {
-    const found = findIcons(word), more = (found?.length ?? 0) - MOST_ICONS;
+    const found = findIcons(word), more = (found?.length ?? 0) - MAX_ICON_LINES;
     if (!found) { console.error("this copy of the skill has no icons of D2; draw without icons"); return 2; }
-    console.log(found.length ? found.slice(0, MOST_ICONS).join("\n") : `D2 has no icon with "${word}" in its path; try another word`);
+    console.log(found.length ? found.slice(0, MAX_ICON_LINES).join("\n") : `D2 has no icon with "${word}" in its path; try another word`);
     if (more > 0) console.log(`${more} more; a longer word gives fewer`);
   },
 };
