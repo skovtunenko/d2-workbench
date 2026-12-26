@@ -1,0 +1,38 @@
+# Which part of one model does each reader need? Hide everything, then show the arrows of the view.
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+direction: right
+
+student: Student
+school: School {
+  enroll: "Enrollment"
+  grades: "Grade book" {shape: cylinder}
+  fees: Fees
+  enroll -> grades: "opens a record"
+  enroll -> fees: "asks for payment"
+}
+parent: Parent
+
+student -> school.enroll: applies
+school.fees -> parent: "sends the bill"
+school.grades -> parent: "shares results"
+
+scenarios: {
+  money: {
+    **: suspend
+    (** -> **)[*]: suspend
+    (school.enroll -> school.fees)[0]: unsuspend
+    (school.fees -> parent)[0]: unsuspend
+  }
+  results: {
+    **: suspend
+    (** -> **)[*]: suspend
+    (school.enroll -> school.grades)[0]: unsuspend
+    (school.grades -> parent)[0]: unsuspend
+  }
+}

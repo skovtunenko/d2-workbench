@@ -1,0 +1,16 @@
+{
+  "name": "OverType",
+  "package": "overtype",
+  "version": "2.9.0",
+  "license": "MIT",
+  "tarball": "https://registry.npmjs.org/overtype/-/overtype-2.9.0.tgz",
+  "integrity": "sha512-7GazO4BfWe7VsQXvwbKhHezBdQehCAN74mG1it1BxKVeeF6c61kYAFz+w3k8TQOzizjZb0EoXLR2J2lWXKnZfA==",
+  "files": {
+    "LICENSE": "436eecee4003545420d99f861f6b80050746aac96997906527573a6224f27b9d",
+    "overtype.min.js": "4fb8cd12aea96708cb0078018e84861fb5976e16038ba5682180edf7d992498a"
+  },
+  "source": {
+    "repository": "https://github.com/panphora/overtype",
+    "commit": "3a231ff773f2b96fd5eb6fc2ea61bcec307634c6"
+  }
+}

@@ -1,0 +1,26 @@
+# Which option fits this case? Ports keep every "yes" below and every "no" to the right.
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+layout: hierarchical
+data: "Is the data\nstill needed?" {
+  shape: diamond
+  yes: "" {shape: port {side: bottom}}
+  no: "" {shape: port {side: right}}
+}
+often: "Read more than\nonce a month?" {
+  shape: diamond
+  yes: "" {shape: port {side: bottom}}
+  no: "" {shape: port {side: right}}
+}
+delete: Delete
+hot: "Fast storage" {style.stroke-width: 4}
+cold: Archive
+data.yes -> often: yes
+data.no -> delete: no
+often.yes -> hot: yes
+often.no -> cold: no

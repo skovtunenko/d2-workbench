@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="img-src data: blob:">
+<title>{{title}}</title>
+<meta name="description" content="{{summary}}">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{summary}}">
+<meta name="generator" content="D2 Workbench {{version}}">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.7' stroke-linecap='round'%3E%3Crect width='24' height='24' rx='6' fill='%230d32b2' stroke='none'/%3E%3Crect x='5' y='5' width='8.5' height='6' rx='1.6'/%3E%3Cpath d='M9.2 11v3.3a2.2 2.2 0 002.2 2.2h2.4'/%3E%3Ccircle cx='16.6' cy='16.5' r='2.8' fill='%23fff' stroke='none'/%3E%3C/svg%3E">
+<meta name="claude:search" content="A visual editor for D2 diagrams with the D2 engine inside. Draw on an endless sheet, change the D2 text beside it, edit the text between the diagrams, and leave notes; every drawing action becomes one line of D2. Export the page as Markdown or as one offline HTML file. Also called a diagram studio, a D2 playground, or a diagram-as-code editor.">
+<style id="css">
+{{css}}
+</style>
+<noscript><style>#app, #licenses-close { display: none; } body { overflow: auto; } #licenses:target { display: block; position: static; margin: 24px auto; } #licenses tr[hidden] { display: table-row !important; }</style></noscript>
+</head>
+<body>
+<noscript><div id="no-script" lang="en"><strong lang="{{lang}}">{{title}}</strong><p>This page needs JavaScript: it draws the diagrams in your browser. Turn JavaScript on, then reload the page.</p><p><a href="#licenses">Licenses</a></p></div></noscript>
+{{sprite}}
+
+<div id="app" lang="en" data-mode="{{open}}" data-code="on" data-notes="off">
+  <header id="top">
+    <div class="zone">
+      <button type="button" id="toggle-code" class="icon" aria-label="Show or hide the D2 text" title="D2 text (⌘\)" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg></button>
+      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect class="ground" width="24" height="24" rx="6"/><rect x="5" y="5" width="8.5" height="6" rx="1.6"/><path d="M9.2 11v3.3a2.2 2.2 0 002.2 2.2h2.4"/><circle class="dot" cx="16.6" cy="16.5" r="2.8"/></svg>
+      <strong id="doc-title" lang="{{lang}}"></strong>
+      <button type="button" id="open-palette" class="search" aria-haspopup="dialog" title="Search the actions, themes, forms and blocks, or run one (⌘K)"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span>Search or run a command</span><kbd aria-hidden="true">⌘K</kbd></button>
+    </div>
+    <div class="seg" role="group" aria-label="View">
+      <button type="button" id="mode-read" aria-pressed="false" title="The whole page: text and diagrams. Change the text here.">Read</button>
+      <button type="button" id="mode-studio" aria-pressed="true" title="One diagram: draw and change its D2">Studio</button>
+    </div>
+    <div class="zone end">
+      <button type="button" id="state" popovertarget="keep"><i class="lamp" aria-hidden="true"></i><span id="state-text"></span></button>
+      <button type="button" id="open-help" class="icon" aria-label="Gestures and keys" title="Gestures and keys (?)">?</button>
+      <button type="button" id="open-export" popovertarget="export" title="Take the page away: Markdown, or one offline HTML file"><svg class="i" aria-hidden="true"><use href="#i-out"/></svg><span>Export</span></button>
+      <button type="button" id="review" class="primary" title="Copy your edits and notes as text for the agent"><span class="long">Copy review</span><span class="short">Review</span></button>
+      <button type="button" id="toggle-notes" class="icon" aria-label="Show or hide the notes" title="Notes (⌘.)" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-right"/></svg><span id="notes-count" class="badge" hidden></span></button>
+    </div>
+  </header>
+
+  <div id="studio">
+    <nav id="film" aria-label="Diagrams of this page"></nav>
+
+    <nav id="outline" aria-label="Outline of the page" lang="{{lang}}"></nav>
+
+    <aside id="code" aria-label="D2 text">
+      <div class="bar"><span class="cap">D2 text</span><span id="code-info" class="dim"></span><button type="button" id="format">Format</button><button type="button" id="vim" class="vim" aria-pressed="false">Vim</button><span id="vim-mode" class="mode" role="status"></span>
+        <button type="button" id="text-lines" class="icon" aria-pressed="true" aria-label="Lines from the text to the sheet" title="Lines from the text to the sheet"><svg class="i" aria-hidden="true"><use href="#i-lines"/></svg></button>
+        <button type="button" id="turn" class="icon" aria-pressed="false" aria-label="Text under the sheet" title="Put the text under the sheet, or beside it"><svg class="i" aria-hidden="true"><use href="#i-rows"/></svg></button>
+        <button type="button" id="hide-code" class="icon" aria-label="Hide the D2 text" title="Hide the D2 text (⌘\)"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div id="text"><div id="sources"></div><div id="bands" aria-hidden="true"></div></div>
+      <div id="grip" role="separator" aria-orientation="vertical" aria-label="Size of the D2 text" tabindex="0" title="Drag to resize. Double-click for the usual size."></div>
+    </aside>
+
+    <section id="stage" tabindex="0" aria-label="Diagram">
+      <div id="glow" aria-hidden="true"></div>
+      <div id="world"><div id="pic"></div></div>
+      <div id="marks"><div id="halo" hidden></div></div>
+      <div id="empty" hidden><strong>This diagram is empty</strong><p>Double-click the sheet to add a block, or type D2 in the text.</p><button type="button" id="empty-add" class="ui"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>Add a block</span><kbd>B</kbd></button></div>
+      <nav id="boards" class="ui float" aria-label="Boards of this diagram" hidden></nav>
+      <div id="bars" class="ui">
+        <button type="button" id="banner" class="float" hidden></button>
+        <div id="loose" class="float" role="status" hidden><svg class="i" aria-hidden="true"><use href="#i-warn"/></svg><span id="loose-text"></span><button type="button" id="loose-keep" class="primary" title="Adds a line of its own for the block, so that the build takes it">Keep the block</button><button type="button" id="loose-show" title="Shows the line that names the block, to correct the name there">Show in the text</button></div>
+      </div>
+      <div id="quick" class="ui float" role="toolbar" aria-label="The selected part" hidden></div>
+      <textarea id="inline" class="ui" rows="1" aria-label="Label" hidden></textarea>
+      <form id="maker" class="ui float" aria-label="New block" hidden>
+        <input id="maker-name" type="text" autocomplete="off" aria-label="Name of the new block" placeholder="Name the new block">
+        <div id="maker-way" class="seg" role="group" aria-label="Direction of the arrow" hidden></div>
+        <div id="maker-shapes" role="group" aria-label="Shape"></div>
+        <div class="row"><button type="submit" class="primary">Add block</button><span class="dim" id="maker-shape"></span><kbd>↵</kbd></div>
+      </form>
+      <form id="writer" class="ui float" aria-label="What the block says" hidden>
+        <div class="row"><div id="writer-kind" class="seg" role="group" aria-label="Kind of text"></div><select id="writer-lang" aria-label="Language of the code" title="Language of the code" hidden></select></div>
+        <div id="writer-tools"></div>
+        <div id="writer-field"><pre id="writer-paint" aria-hidden="true"><code></code></pre><textarea id="writer-text" rows="1" spellcheck="false" aria-label="Text of the block" aria-describedby="writer-hint"></textarea><div id="writer-md"></div></div>
+        <div class="row" id="writer-row"><button type="submit" class="primary">Apply</button><button type="button" id="writer-cancel">Cancel</button><span class="dim" id="writer-hint" role="status"></span></div>
+      </form>
+      <div id="map" class="ui float" aria-hidden="true" hidden><img id="map-pic" alt=""><i id="map-view"></i></div>
+      <div id="foot">
+        <button type="button" id="open-style" class="ui float" popovertarget="style" title="Theme, layout, direction, and sketch of this diagram"><i class="swatch" id="style-ink"></i><span>Style</span></button>
+        <div id="dock" class="ui float" role="toolbar" aria-label="Draw">
+          <button type="button" id="add-block" title="Add a block (B). Or double-click the sheet."><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>Block</span><kbd>B</kbd></button>
+          <button type="button" id="add-note" title="Note on the selected part (C)"><svg class="i" aria-hidden="true"><use href="#i-note"/></svg><span>Note</span><kbd>C</kbd></button>
+          <span class="sep"></span>
+          <button type="button" id="undo" class="icon" aria-label="Undo" title="Undo: one step back in the history of this diagram (⌘Z)"><svg class="i" aria-hidden="true"><use href="#i-undo"/></svg></button>
+          <button type="button" id="redo" class="icon" aria-label="Redo" title="Redo: one step forward (⇧⌘Z)"><svg class="i" aria-hidden="true"><use href="#i-redo"/></svg></button>
+          <button type="button" id="open-history" popovertarget="history" title="Every step of this diagram, and the one on the sheet" disabled><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span>History</span><b id="history-count" class="count"></b></button>
+        </div>
+        <div id="zoomer" class="ui float" role="group" aria-label="Zoom">
+          <button type="button" id="zoom-out" class="icon" aria-label="Zoom out" title="Zoom out (−)"><svg class="i" aria-hidden="true"><use href="#i-minus"/></svg></button>
+          <output id="zoom">100%</output>
+          <button type="button" id="zoom-in" class="icon" aria-label="Zoom in" title="Zoom in (+)"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
+          <span class="sep"></span>
+          <button type="button" id="fit" title="Fit the diagram (F)">Fit</button>
+          <button type="button" id="toggle-map" class="icon" aria-pressed="true" aria-label="Map of the diagram" title="Map of the diagram (M)"><svg class="i" aria-hidden="true"><use href="#i-map"/></svg></button>
+        </div>
+      </div>
+    </section>
+
+    <main id="read" lang="{{lang}}"></main>
+
+    <aside id="notes" aria-label="Notes">
+      <div class="bar"><span class="cap">Notes</span><span id="notes-info" class="dim"></span>
+        <button type="button" id="note-lines" class="icon" aria-pressed="true" aria-label="Lines from the notes to the sheet" title="Lines from the notes to the sheet"><svg class="i" aria-hidden="true"><use href="#i-lines"/></svg></button>
+        <button type="button" id="hide-notes" class="icon" aria-label="Hide the notes" title="Hide the notes (⌘.)"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <form id="composer">
+        <label class="cap" for="note-text" id="note-target">Note on the whole diagram</label>
+        <div class="field">
+          <textarea id="note-text" rows="2" placeholder="What should change here?"></textarea>
+          <div id="intents" class="intents" role="group" aria-label="What kind of note"></div>
+        </div>
+        <div class="row"><button type="button" id="who-now" title="The name on your notes and replies" hidden></button><button type="submit" class="primary" title="Add the note (⌘↵)">Add note</button></div>
+      </form>
+      <form id="who" aria-label="Your name on the notes" hidden>
+        <label for="who-name"><strong>Who writes these notes?</strong> The page can go to another person. The name stays in this browser.</label>
+        <div class="row"><input id="who-name" name="name" type="text" autocomplete="name" maxlength="60" placeholder="Anna"><button type="button" id="who-skip">No name</button><button type="submit" class="primary">Sign</button></div>
+      </form>
+      <div id="note-filter" class="seg" role="group" aria-label="Which notes to show" hidden></div>
+      <p id="notes-read" class="dim">Every note of the page. A note opens its diagram. To write one, open a diagram.</p>
+      <ol id="note-list" lang="{{lang}}"></ol>
+    </aside>
+  </div>
+</div>
+<svg id="leaders" aria-hidden="true"></svg>
+
+<div id="style" class="pop" popover aria-label="Style">
+  <div class="head"><strong>This diagram</strong><span id="style-name" class="dim" lang="{{lang}}"></span></div>
+  <div id="themes" role="group" aria-label="Theme"></div>
+  <div class="row"><span>Layout</span><div class="seg" id="layout" role="group" aria-label="Layout"></div></div>
+  <div class="row"><span>Direction</span><div class="seg" id="direction" role="group" aria-label="Direction"></div></div>
+  <label class="row"><span>Sketch</span><input type="checkbox" id="sketch" class="switch"></label>
+  <div class="row"><span class="dim">Theme, layout, sketch</span><button type="button" id="apply-all" title="Give the theme, layout, sketch, and own colors of this diagram to every diagram">Apply to all diagrams</button></div>
+  <div class="head" id="view-head"><strong>Your view</strong><span class="dim">In this browser, for every page</span></div>
+  <div class="row"><span>Background</span><div class="seg" id="back" role="group" aria-label="Background of the sheet"></div></div>
+  <label class="row"><span>Pattern lights near the mouse</span><input type="checkbox" id="glow-on" class="switch"></label>
+</div>
+
+<div id="history" class="pop" popover aria-label="History of this diagram">
+  <div class="head"><strong>History</strong><span id="history-place" class="dim" role="status"></span></div>
+  <ol id="history-list"></ol>
+  <div id="history-back" class="row" hidden><span class="dim"></span><button type="button">Bring back</button></div>
+</div>
+
+<div id="keep" class="pop" popover aria-labelledby="keep-title">
+  <div class="head"><i class="lamp" aria-hidden="true"></i><strong id="keep-title"></strong></div>
+  <p id="keep-where"></p>
+  <ul id="keep-list" aria-label="What changed"></ul>
+  <section id="older" hidden><p>This browser keeps your changes of another copy or build of this page. They are not in this page.</p>
+    <ul id="older-list" aria-label="Changes of other copies"></ul>
+    <div class="row" id="older-row"><button type="button" id="older-drop" class="risk">Forget them…</button></div></section>
+  <div class="row" id="keep-row"><button type="button" id="keep-drop" class="risk">Discard all changes…</button><button type="button" id="keep-save">Save…</button></div>
+</div>
+<div id="export" class="pop" popover role="menu" aria-label="Export">
+  <div role="group" aria-labelledby="export-page">
+    <h3 class="cap" id="export-page" role="presentation">The whole page</h3>
+    <div class="out" role="presentation"><svg class="i" aria-hidden="true"><use href="#i-save"/></svg><div class="says"><strong>Page to edit</strong><small>HTML, about 7 MB, with the editor, your changes and notes. <span id="export-where"></span></small></div><button type="button" role="menuitem" tabindex="-1" data-out="studio" class="dl" id="export-save" title="Save the page to a file, with the editor in it">Save…</button></div>
+    <div class="out" role="presentation"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg><div class="says"><strong>Page to read</strong><small>HTML, small: the text and the pictures, no editor. Any browser opens it, without a network.</small></div><button type="button" role="menuitem" tabindex="-1" data-out="page" class="dl" aria-label="Download the page to read">Download</button></div>
+    <div class="out" role="presentation"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg><div class="says"><strong>Markdown</strong><small>MD, <span id="export-md"></span>: your text, and the D2 of every diagram. Any text editor opens it.</small></div><button type="button" role="menuitem" tabindex="-1" data-out="md-copy" aria-label="Copy the page as Markdown">Copy</button><button type="button" role="menuitem" tabindex="-1" data-out="md" class="dl" aria-label="Download the page as Markdown">Download</button></div>
+  </div>
+  <div role="group" aria-labelledby="export-one" id="export-diagram">
+    <h3 class="cap" id="export-one" role="presentation">This diagram: <span id="export-name" lang="{{lang}}"></span></h3>
+    <div class="out" role="presentation"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg><div class="says"><strong>Picture</strong><small>SVG, <span id="export-svg"></span>, sharp at every size. Browsers, Figma and slides take it.</small></div><button type="button" role="menuitem" tabindex="-1" data-out="svg" aria-label="Copy the picture as SVG">Copy</button><button type="button" role="menuitem" tabindex="-1" data-out="svg-file" class="dl" aria-label="Download the picture as SVG">Download</button></div>
+    <div class="out" role="presentation"><svg class="i" aria-hidden="true"><use href="#i-md-block"/></svg><div class="says"><strong>D2 text</strong><small>D2, <span id="export-d2"></span>. The D2 command line and every D2 editor open it.</small></div><button type="button" role="menuitem" tabindex="-1" data-out="d2" aria-label="Copy the D2 text">Copy</button><button type="button" role="menuitem" tabindex="-1" data-out="d2-file" class="dl" aria-label="Download the D2 text">Download</button></div>
+  </div>
+  <p class="dim" id="no-save">This view cannot save files. Copy works here; a download works where the page is open as a file or as your own artifact.</p>
+</div>
+
+<dialog id="palette" aria-label="Actions">
+  <input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-label="Search or run a command" autocomplete="off" spellcheck="false" placeholder="Search or run a command" aria-controls="palette-list">
+  <ul id="palette-list" role="listbox" aria-label="Results"></ul>
+</dialog>
+
+<dialog id="gallery" aria-labelledby="gallery-title">
+  <header><strong id="gallery-title">New diagram</strong><span class="dim">Start from an empty sheet, or from the form that matches what you want to say. The diagram goes to the end of the page.</span><button type="button" class="icon" id="gallery-close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></header>
+  <div id="gallery-list"></div>
+</dialog>
+
+<dialog id="theme-editor" aria-labelledby="theme-title">
+  <header><strong id="theme-title">New theme</strong><button type="button" class="icon" id="theme-close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></header>
+  <form id="theme-form">
+    <div id="theme-side">
+      <label class="line"><span class="cap">Name</span><input id="theme-name" type="text" maxlength="60" autocomplete="off"></label>
+      <section><h3 class="cap">Five colors fill the rest</h3><div id="theme-seeds"></div></section>
+      <details id="theme-paste"><summary>Paste a theme</summary><textarea id="theme-text" rows="4" spellcheck="false" aria-label="Theme as D2 or JSON" aria-describedby="theme-read" placeholder='theme-overrides: {B1: "#0D32B2"; N7: "#FFFFFF"}'></textarea><p id="theme-read" class="dim" role="status"></p></details>
+      <section><h3 class="cap">Every color by its D2 code</h3><div id="theme-codes"></div></section>
+    </div>
+    <div id="theme-main">
+      <div id="theme-show" class="seg" role="group" aria-label="Picture"></div>
+      <div id="theme-view"><img id="theme-picture" alt="The diagram in these colors"></div>
+      <p id="theme-say" role="status"></p>
+      <ul id="theme-weak" aria-label="Colors that are hard to read together"></ul>
+    </div>
+    <div class="row" id="theme-row"><button type="button" id="theme-delete" class="risk">Delete</button><button type="button" id="theme-d2">Copy as D2</button><button type="button" id="theme-json">Copy as JSON</button><span class="gap"></span><button type="button" id="theme-cancel">Cancel</button><button type="submit" class="primary">Save and use</button></div>
+  </form>
+</dialog>
+
+<dialog id="help" aria-labelledby="help-title">
+  <header><strong id="help-title">Gestures and keys</strong><button type="button" class="icon" id="help-close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></header>
+  <div class="cols">
+    <section><h3 class="cap">On the sheet</h3><dl>
+      <div><dt>Click a block or an arrow</dt><dd>select it, mark its lines of D2</dd></div>
+      <div><dt>Drag from a block to a block</dt><dd>connect them</dd></div>
+      <div><dt>Drag from a block to the sheet</dt><dd>new connected block; against the flow, the arrow turns</dd></div>
+      <div><dt>Double-click a block</dt><dd>change what it says: words, Markdown, code, a formula</dd></div>
+      <div><dt>Port, on the bar of a block</dt><dd>a named point on its edge for arrows; then its side</dd></div>
+      <div><dt>Double-click the sheet</dt><dd>new block: name and shape</dd></div>
+      <div><dt>Drag the sheet, scroll</dt><dd>move</dd></div>
+      <div><dt>Pinch, or ⌘ + scroll</dt><dd>zoom</dd></div>
+    </dl></section>
+    <section><h3 class="cap">In the text</h3><dl>
+      <div><dt>Click a line of D2</dt><dd>select its block on the sheet</dd></div>
+      <div><dt>Double-click text in Read</dt><dd>change it as Markdown</dd></div>
+      <div><dt><kbd>⌘B</kbd> <kbd>⌘I</kbd> <kbd>⌘K</kbd></dt><dd>bold, italic, link in that text</dd></div>
+      <div><dt>Vim, on the bar of a text</dt><dd>Vim keys. In a card <kbd>:wq</kbd> keeps the text and <kbd>:q</kbd> leaves it; in the D2 text <kbd>:w</kbd> formats and <kbd>:q</kbd> hides the panel</dd></div>
+    </dl><h3 class="cap">Keys</h3><dl>
+      <div><dt><kbd>⌘K</kbd></dt><dd>search the actions, themes, forms and blocks</dd></div>
+      <div><dt><kbd>B</kbd> <kbd>C</kbd> <kbd>I</kbd></dt><dd>block, note, new diagram</dd></div>
+      <div><dt><kbd>Enter</kbd> <kbd>⌫</kbd></dt><dd>rename, delete the selection</dd></div>
+      <div><dt><kbd>F</kbd> <kbd>+</kbd> <kbd>−</kbd> <kbd>M</kbd></dt><dd>fit, zoom, map</dd></div>
+      <div><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>previous, next diagram</dd></div>
+      <div><dt><kbd>⌘\</kbd> <kbd>⌘.</kbd></dt><dd>left panel (D2 text, outline), notes</dd></div>
+      <div><dt><kbd>⌘Z</kbd> <kbd>⇧⌘Z</kbd> <kbd>Esc</kbd></dt><dd>undo, redo, cancel</dd></div>
+    </dl></section>
+  </div>
+  <p class="dim">D2 places the blocks. You change what the diagram says; the layout follows.</p>
+</dialog>
+
+<template id="made"><footer class="made" lang="en"><span>Made with <a href="{{home}}">D2 Workbench</a> {{version}}</span><span><a href="https://d2lang.com">D2</a> {{d2}}</span><button type="button">Licenses</button></footer></template>
+<dialog id="licenses" lang="en" aria-labelledby="licenses-title">
+  <header><strong id="licenses-title">Licenses</strong><button type="button" class="icon" id="licenses-close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></header>
+  <table>
+    <thead><tr><th scope="col">Software</th><th scope="col">Version</th><th scope="col">License</th></tr></thead>
+    <tbody id="license-rows">
+{{licenses}}
+    </tbody>
+  </table>
+  <p>The D2 engine contains <a href="https://github.com/d2lang/elk-go">elk-go</a> (EPL-2.0) and the fonts Source Sans Pro, Source Code Pro, Fuzzy Bubbles, and Noto Color Emoji (OFL-1.1). Their notices are in the license text of D2.</p>
+  <p>D2 Workbench is not affiliated with or endorsed by Terrastruct or the D2 project.</p>
+</dialog>
+
+<div id="toast" role="status"></div>
+<script type="application/json" id="data">{{data}}</script>
+{{parts}}
+<script type="module" id="main">
+{{app}}
+</script>
+</body>
+</html>

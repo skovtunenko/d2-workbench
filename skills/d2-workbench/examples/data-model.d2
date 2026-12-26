@@ -1,0 +1,29 @@
+# Which records exist, and how do they refer to each other?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+direction: right
+
+customers: {
+  shape: sql-table
+  id: int {constraint: primary-key}
+  email: varchar {constraint: unique}
+}
+orders: {
+  shape: sql-table
+  id: int {constraint: primary-key}
+  customer_id: int {constraint: foreign-key}
+  total: decimal
+}
+lines: "order_lines" {
+  shape: sql-table
+  order_id: int {constraint: foreign-key}
+  sku: varchar
+  quantity: int
+}
+orders.customer_id -> customers.id: "placed by"
+lines.order_id -> orders.id: "belongs to"

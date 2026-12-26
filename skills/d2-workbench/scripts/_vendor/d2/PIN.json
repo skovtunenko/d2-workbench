@@ -1,0 +1,19 @@
+{
+  "name": "D2",
+  "package": "@d2lang/d2",
+  "version": "0.5.0",
+  "license": "MPL-2.0",
+  "tarball": "https://registry.npmjs.org/@d2lang/d2/-/d2-0.5.0.tgz",
+  "integrity": "sha512-n423J4UzAAbqyzvgF0pyIB5RqILNO8Ya22Gp12pGGDbkEiye/bbdaaQvhP0g+JG4iuXUojKwGzo3v9skXq0WcQ==",
+  "files": {
+    "LICENSE.txt": "97933e571f92c0b21e09a59fe67d7ce9a77d3eac5efe5f341756d5f93d191775",
+    "THIRD_PARTY_NOTICES.txt": "6ca00aa321029f496da891f85f5bd363fa76b8fe8b52317bb3fe205dd88f22c4",
+    "index.js": "5dff9284cf00c03eae9d86853e7c7ac454dc31b380bcadcf09221877437c1cba",
+    "worker.js": "e6100590857eb26e31c7c55a8e21408ac206676838e87dd93cabdebc41d1d823"
+  },
+  "source": {
+    "repository": "https://github.com/d2lang/d2",
+    "commit": "1e591cbba86e251ab8d4c9f40f316955e31ae2b8"
+  },
+  "release": "0.12.0"
+}

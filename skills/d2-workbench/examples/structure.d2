@@ -1,0 +1,22 @@
+# What is it made of, and how do the parts depend on each other?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+direction: right
+
+shopper: Shopper {shape: person; style.stroke-dash: 4}
+shop: Shop {
+  web: Storefront
+  orders: Orders {style.stroke-width: 4}
+  db: "Orders DB" {shape: cylinder}
+  web -> orders: "place order" {style.stroke-width: 4}
+  orders -> db: writes
+}
+psp: "Payment provider" {style.stroke-dash: 4}
+
+shopper -> shop.web: browses
+shop.orders -> psp: charges {style.stroke-width: 4}

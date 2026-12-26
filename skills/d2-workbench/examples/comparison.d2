@@ -1,0 +1,39 @@
+# What does each option have, on the same features?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+classes: {
+  head: {style: {stroke-width: 0; bold: true}}
+  cell: {style: {fill: transparent; stroke-width: 0; bold: false}}
+  good: {width: fit; height: fit; style: {fill: "#D3F5E9"; stroke: "#2F8F75"; font-color: "#07574C"; border-radius: 16}}
+  bad: {width: fit; height: fit; style: {fill: "#FFE1D9"; stroke: "#C2553A"; font-color: "#8A2C17"; border-radius: 16}}
+}
+plans: "Backup options" {
+  layout: grid {
+    widths: fit 2 1
+    gap: 8
+    padding: 16
+    map: |
+      medium  speed      offsite
+      disk    diskspeed  diskoff
+      tape    tapespeed  tapeoff
+      cloud   cloudspeed cloudoff
+    |
+  }
+  medium: Medium {class: head}
+  speed: "Time to restore" {class: head}
+  offsite: "Survives a fire?" {class: head}
+  disk: "Second disk" {class: cell}
+  tape: "Tape in a vault" {class: cell}
+  cloud: "Cloud copy" {class: cell}
+  diskspeed: "Minutes" {class: cell}
+  tapespeed: "A day: someone\nbrings the tape" {class: cell}
+  cloudspeed: "Hours, by the\nspeed of the line" {class: cell}
+  diskoff: no {class: bad}
+  tapeoff: yes {class: good}
+  cloudoff: yes {class: good}
+}

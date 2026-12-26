@@ -1,0 +1,6 @@
+interface:
+  display_name: "D2 Workbench"
+  short_description: "Any material as live D2 diagrams on one page that people edit and comment on"
+  default_prompt: "Break this material down into D2 diagrams on one offline page that I can edit and comment on."
+policy:
+  allow_implicit_invocation: true

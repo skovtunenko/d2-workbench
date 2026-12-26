@@ -1,0 +1,27 @@
+# How can one request end, and what does each outcome lead to? Numbers with a and b are alternatives.
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+layout: sequence
+
+guest: Guest
+hotel: "Booking desk" {style.stroke-width: 4}
+bank: Bank
+
+guest -> hotel: "book room 12"
+hotel -> bank: "hold 200"
+answer: "the bank answers" {
+  shape: edge-group {branched: true; numbered: true}
+  held: "money held" {
+    bank -> hotel: "approved" {style.stroke-dash: 3}
+    hotel -> guest: "booking number" {style.stroke-dash: 3}
+  }
+  refused: "card refused" {
+    bank -> hotel: "declined" {style.stroke-dash: 3}
+    hotel -> guest: "asks for another card" {style.stroke-dash: 3}
+  }
+}

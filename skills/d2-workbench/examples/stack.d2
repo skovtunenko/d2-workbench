@@ -1,0 +1,26 @@
+# Which layers stand on each other, and what is in each?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+layout: grid {columns: 1; gap: 28}
+*.layout: grid {rows: 1; gap: 16; padding: 16}
+
+apps: Applications {
+  browser: Browser
+  mail: Mail
+  chat: Chat
+}
+transport: Transport {
+  tcp: "TCP: ordered" {style.stroke-width: 4}
+  udp: "UDP: fast"
+}
+network: Network {
+  ip: "IP: addresses and routes"
+}
+
+apps -> transport: "a stream of bytes"
+transport -> network: packets

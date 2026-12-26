@@ -1,0 +1,30 @@
+# Which part needs a closer look? The link icon of "Payments" opens its own board.
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+direction: right
+
+orders: Orders
+payments: Payments {
+  link: layers.payments
+  tooltip: "Checks the card, asks the bank, takes the money"
+}
+shipping: Shipping
+
+orders -> payments: charge
+payments -> shipping: release
+
+layers: {
+  payments: {
+    direction: right
+    validate: "Validate card"
+    authorize: "Authorize with bank" {tooltip: "The bank holds the amount for up to 7 days"}
+    capture: "Capture funds"
+    validate -> authorize: "card is valid"
+    authorize -> capture: "bank approves"
+  }
+}

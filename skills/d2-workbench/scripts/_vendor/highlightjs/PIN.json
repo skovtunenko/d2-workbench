@@ -1,0 +1,28 @@
+{
+  "name": "highlight.js",
+  "package": "@highlightjs/cdn-assets",
+  "version": "11.13.0",
+  "license": "BSD-3-Clause",
+  "tarball": "https://registry.npmjs.org/@highlightjs/cdn-assets/-/cdn-assets-11.13.0.tgz",
+  "integrity": "sha512-MLjGCvvXhQmBPuCFA0UWl7FGwL8mAsHASG6XJ2PdEq2ZGy/bVwEZRejnUIWzvfbtxUFR0ULNYU0jaw6pHjYJPg==",
+  "files": {
+    "LICENSE": "6c081431591d9df696c82dc598fe1423765b8a299b200ed00b281afd0f64c490",
+    "es/core.min.js": "5a22403901f1dd2b8c1d3e38792c197fc5a05cbad9ee34d1e0fda8465d072284",
+    "es/languages/bash.min.js": "995517f5d89031cc176069b44289f76ee6f4d5652d32cfbf8881b774145cf53a",
+    "es/languages/c.min.js": "90b87b2efd05ecabcb2bc35f6bdd8689429b8e958dfccafe20881343ab6025fa",
+    "es/languages/go.min.js": "ec4c46c8f1b63ec2e02acdf3458e6a3f20ca18bcaf24d7a7adb5157f840364dd",
+    "es/languages/java.min.js": "9e9eff14d24046cffeb70021ecbae5b99a1d3050297729e6a8f32729f9e137d8",
+    "es/languages/javascript.min.js": "6feabc4fba1813e507a42d879f4c9f63e7b956f8d4626b88663af30cad75165e",
+    "es/languages/json.min.js": "dd4c2be1d823c2f070684a9b050caf8946cd360bb6ef273f55f7d051a5ffebc8",
+    "es/languages/markdown.min.js": "188c792d27e308d7fb37cfbb2ffe36bf90d7d96e74cdbdd4590e582cabea7940",
+    "es/languages/python.min.js": "f192cfb8ceedae07453a783004f0ce6318c2ad66072de39b453d391c940ac32e",
+    "es/languages/rust.min.js": "e979e3a4a92b3d7f7d505a19d3ff27ef3206257f6ced20efe86666de941bf6a6",
+    "es/languages/sql.min.js": "3be5bd95017cf1a1f1cf6b8217acd19a7f7d353c311af17ac78b5c7d3a1b4adb",
+    "es/languages/typescript.min.js": "0dde74c913fd633c695c9682b0b4ac735ff4e0971645531b1ac03066ea0cfe35",
+    "es/languages/yaml.min.js": "036f81efb13a856dafb418983704d93697b91041298108d788d520a8f397a0b0"
+  },
+  "source": {
+    "repository": "https://github.com/highlightjs/cdn-release",
+    "commit": "9c1c42cb7b52315e9910d601d8facf6ee2280aff"
+  }
+}

@@ -1,0 +1,39 @@
+# Who does which step, and where does the work change hands?
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    sketch: false
+  }
+}
+classes.lane: {layout: grid {widths: equal; gap: 24; padding: 20}; label.near: top-left}
+layout: grid {columns: 1; gap: 12}
+
+customer: Customer {
+  class: lane
+  layout.map: |
+    order _ _ _ receive
+  |
+  order: "Places\nthe order"
+  receive: "Signs for\nthe parcel"
+}
+shop: Shop {
+  class: lane
+  layout.map: |
+    _ check pack _ _
+  |
+  check: "Checks\nthe stock"
+  pack: "Packs\nthe parcel" {style.stroke-width: 4}
+}
+courier: Courier {
+  class: lane
+  layout.map: |
+    _ _ _ deliver _
+  |
+  deliver: "Drives to\nthe address"
+}
+
+customer.order -> shop.check
+shop.check -> shop.pack: "in stock"
+shop.pack -> courier.deliver: "handed over"
+courier.deliver -> customer.receive
