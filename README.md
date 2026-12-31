@@ -151,7 +151,7 @@ the skill.
 
 ## Development
 
-With [mise](https://mise.jdx.dev/), which installs Node.js 24:
+With [mise](https://mise.jdx.dev/), which installs Bun:
 
 ```bash
 mise run check   # run the tests
@@ -159,7 +159,7 @@ mise run site    # build the website into _site/
 ```
 
 The browser tests need Chrome. Without Chrome they are skipped, except in
-CI or with `D2_WORKBENCH_BROWSER=required`.
+CI or with `BROWSER_TESTS=required`.
 
 ## Icons
 

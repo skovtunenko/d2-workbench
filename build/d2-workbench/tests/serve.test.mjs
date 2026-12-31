@@ -1,13 +1,9 @@
-// The studio as a page of the local server, in headless Chrome: what the reader changes reaches the two files, and what changes in the files reaches the page.
-// Then the page as a file: what the reader does with the text between the diagrams, and the command `look`.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/serve.test.mjs
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {test} from "node:test";
+import {mock, test} from "node:test";
 import {pathToFileURL} from "node:url";
 import {missing, open, skip} from "./chrome-page.mjs";
 import {SKILL, skillUrl} from "./skill-path.mjs";
@@ -19,14 +15,16 @@ const {startServer} = await import(skillUrl("scripts/lib/serve.mjs"));
 const COMMAND = join(SKILL, "scripts/workbench.mjs");
 const MD = "---\nlang: en\n---\n\n# Title\n\nWords.\n\n## One\n\n```d2\na; b; a -> b\n```\n\n## Two\n\n```d2\nc\n```\n\nEnd.\n";
 const READY = "globalThis.d2Studio && document.querySelector('#pic [data-block]')";
-const HELPERS = `globalThis.H = {errors: [], $: (text) => document.querySelector(text), wait: (ms) => new Promise((done) => setTimeout(done, ms)), state: () => H.$("#state-text").textContent,
+const HELPERS = `globalThis.H = {errors: [], $: (text) => document.querySelector(text), state: () => H.$("#state-text").textContent,
   named: (text, scope = document) => [...scope.querySelectorAll("button")].find((it) => it.textContent.trim() === text && it.checkVisibility()),
   async type(n, text) { if (d2Studio.ui.n !== n) await d2Studio.go(n); d2Studio.doc.diagrams[n].editor.replace(text); },
-  async words(n, change) { H.$("#mode-read").click(); await H.wait(400); const box = document.querySelectorAll("#read .prose")[n]; box.querySelector(".edit").click(); const area = box.querySelector("textarea"); area.value = change(area.value); area.dispatchEvent(new Event("input", {bubbles: true})); box.querySelector(".md .primary").click(); },
+  async words(n, change) { H.$("#mode-read").click(); await passes(400); const box = document.querySelectorAll("#read .prose")[n]; box.querySelector(".edit").click(); const area = box.querySelector("textarea"); area.value = change(area.value); area.dispatchEvent(new Event("input", {bubbles: true})); box.querySelector(".md .primary").click(); },
   note(text) { if (H.$("#app").dataset.notes === "off") H.$("#toggle-notes").click(); H.$("#note-text").value = text; H.$("#composer").requestSubmit(); if (H.$("#who").checkVisibility()) { H.$("#who-name").value = "Anna"; H.$("#who").requestSubmit(); } }};
   addEventListener("error", (event) => H.errors.push(event.message)); addEventListener("unhandledrejection", (event) => H.errors.push(String(event.reason?.stack ?? event.reason))); void 0`;
-const pause = (ms) => new Promise((done) => setTimeout(done, ms));
-const until = async (what, ready) => { for (let i = 0; i < 160; i++) { if (await ready()) return; await pause(50); } assert.fail(`did not come: ${what}`); };
+const untilOn = (page) => async (what, ready) => assert.ok(await page.until(ready), `did not come: ${what}`);
+const SERVER_LOOKS_AT_ITS_FILES_EACH_MS = 1000;
+mock.timers.enable({apis: ["setInterval"]});
+const writeOutsideThePage = (file, text) => { writeFileSync(file, text); mock.timers.tick(SERVER_LOOKS_AT_ITS_FILES_EACH_MS); };
 
 test("browser tests run where they are required", {skip}, () => assert.equal(missing, false));
 
@@ -37,13 +35,13 @@ test("the page of the local server and the two files hold the same", {timeout: 1
   let page;
   try {
     page = await open(url, dir, READY, "1440,900");
-    const {run} = page, on = (what) => until(what, () => run(`Boolean(${what})`)), saved = () => on('H.state() === "Saved in c.md"');
+    const {run} = page, until = untilOn(page), on = (what) => until(what, () => run(`Boolean(${what})`)), saved = () => on('H.state() === "Saved in c.md"'), changeViewBetweenTransitions = async (name) => { await page.still(); await run(`H.$("#mode-${name}").click()`); await page.still(); };
     await run(HELPERS);
 
     await t.test("a page that nobody changed writes nothing and says where it saves, and a long file name pushes no button off the bar", async () => {
       assert.equal(await run("H.state()"), "Saved in c.md");
       assert.equal(await run('H.$("#state").title.includes("c.comments.json")'), true);
-      await pause(500);
+      await page.passes(500);
       assert.deepEqual([text(), existsSync(notes)], [MD, false]);
       assert.deepEqual(await run('(() => { const text = H.$("#state-text"), was = text.textContent; text.textContent = was + "-long".repeat(60); const wide = [H.$("#top").scrollWidth <= innerWidth, H.$("#state").getBoundingClientRect().right <= H.$("#open-export").getBoundingClientRect().left]; text.textContent = was; return wide; })()'), [true, true]);
     });
@@ -82,7 +80,7 @@ test("the page of the local server and the two files hold the same", {timeout: 1
       assert.ok(text().includes("```\n\nBetween.\n\n```d2\nx -> y; x; y\n```\n\n## Two\n\n```d2\nc; d\n"), text());
       await saved();
       assert.deepEqual(await run('[d2Studio.doc.diagrams.map((it) => it.key), H.$("#app").dataset.mode, document.querySelectorAll("#read figure").length]'), [["First", "First (2)", "Two"], "read", 3]);
-      await run('H.$("#mode-studio").click()');
+      await changeViewBetweenTransitions("studio");
     });
     await t.test("a diagram that the reader adds, and takes back", async () => {
       const before = text();
@@ -96,29 +94,29 @@ test("the page of the local server and the two files hold the same", {timeout: 1
     });
     await t.test("a change of the files outside appears on the page, and the place and the history of the reader stay", async () => {
       await run("d2Studio.go(2)");
-      writeFileSync(file, text().replace("c; d", "c; outside"));
+      writeOutsideThePage(file, text().replace("c; d", "c; outside"));
       await on('d2Studio.doc.diagrams[2].source === "c; outside\\n" && d2Studio.ui.places.has("outside")');
       assert.deepEqual(await run("[d2Studio.ui.n, H.state()]"), [2, "Saved in c.md"]);
       await run('d2Studio.act("later")');
       await until("later", () => text().includes("later"));
       await saved();
-      writeFileSync(notes, JSON.stringify(readComments(notes).map((it) => ({...it, answer: "Agreed"}))));
+      writeOutsideThePage(notes, JSON.stringify(readComments(notes).map((it) => ({...it, answer: "Agreed"}))));
       await on('d2Studio.doc.comments[0].answer === "Agreed"');
       assert.equal(await run("d2Studio.doc.diagrams[2].at"), 1);
       await run("d2Studio.go(0)");
       assert.ok(await run('H.$("#note-list .answer").textContent.includes("Agreed")'));
-      await run('H.$("#mode-read").click()');
-      writeFileSync(file, text().replace("Mine.", "Theirs."));
+      await changeViewBetweenTransitions("read");
+      writeOutsideThePage(file, text().replace("Mine.", "Theirs."));
       await on('H.$("#read").textContent.includes("Theirs.")');
       await saved();
       assert.equal(await run('H.$("#app").dataset.mode'), "read");
-      await run('H.$("#mode-studio").click()');
+      await changeViewBetweenTransitions("studio");
     });
     await t.test("a text that the reader still writes stays, and the page shows the file after it", async () => {
       await run('H.$("#note-text").value = "A draft"');
-      writeFileSync(file, text().replace("Theirs.", "Again."));
+      writeOutsideThePage(file, text().replace("Theirs.", "Again."));
       await on('H.state() === "File changed outside"');
-      await pause(700);
+      await page.passes(700);
       assert.deepEqual(await run('[H.$("#note-text").value, d2Studio.doc.prose[0].includes("Theirs.")]'), ["A draft", true]);
       await run('H.$("#composer").requestSubmit()');
       await until("the draft", () => readComments(notes).length === 2);
@@ -129,12 +127,12 @@ test("the page of the local server and the two files hold the same", {timeout: 1
       const broken = "a; b; a -> {\n", theirs = () => text().replace("Again.", "Agent.").replace(/(## Two\n\n```d2\n)/, "$1agent\n");
       await run(`H.type(0, ${JSON.stringify(broken)})`);
       await on('H.state() === "Not saved yet"');
-      writeFileSync(file, theirs());
+      writeOutsideThePage(file, theirs());
       await on('H.state() === "File changed outside"');
       const now = text();
       await run('H.type(0, "a; b; mine\\n")');
       await on('d2Studio.ui.places.has("mine")');
-      await pause(900);
+      await page.passes(900);
       assert.deepEqual([text(), await run("[H.state(), d2Studio.doc.diagrams[0].source]")], [now, ["File changed outside", "a; b; mine\n"]]);
       await run('H.$("#state").click(); H.$("#keep-drop").click(); H.named("Take the file", H.$("#keep")).click()');
       await on('d2Studio.doc.prose[0].includes("Agent.") && !d2Studio.doc.diagrams[0].source.includes("mine")');
@@ -158,7 +156,7 @@ test("the page of the local server and the two files hold the same", {timeout: 1
       await run('d2Studio.useTheme({base: 3, colors: {N7: "#FFF7EE"}})');
       await until("the colors", () => settingsOf(sources()[0])["theme-overrides"]?.N7 === "#FFF7EE");
       await saved();
-      writeFileSync(file, text().replace("Agent.", "Once more."));
+      writeOutsideThePage(file, text().replace("Agent.", "Once more."));
       await on('d2Studio.doc.prose[0].includes("Once more.")');
       await run("d2Studio.applyAll()");
       await until("the colors in every diagram", () => sources().every((it) => JSON.stringify(settingsOf(it)) === JSON.stringify({"layout-engine": "tala", theme: "3", sketch: "true", "theme-overrides": {N7: "#FFF7EE"}})));
@@ -196,13 +194,13 @@ test("the page as a file: hostile text, all of Read on paper, a typed diagram, a
     page = await open(pathToFileURL(file).href, dir, READY, "1440,900");
     const {run} = page;
     await run(HELPERS);
-    await run('H.$("#mode-read").click(); H.wait(400)');
+    await run('H.$("#mode-read").click(); passes(400)');
     assert.deepEqual(await run('[document.querySelectorAll("#read .prose img, #read .prose script, #note-list img, #read [href^=javascript]").length, globalThis.hit ?? null, H.$("#read").textContent.includes("<img src=x")]'), [0, null, true], "the page shows HTML of the material as text");
     await page.send("Emulation.setEmulatedMedia", {media: "print"});
     assert.deepEqual(await run('[H.$("#top").checkVisibility(), [...document.querySelectorAll("#read button:not(.frame)")].some((it) => it.checkVisibility()), [...document.querySelectorAll("#read figure img")].filter((it) => it.checkVisibility()).length, document.documentElement.scrollHeight >= H.$("#read").scrollHeight, H.$("#read").scrollHeight === H.$("#read").clientHeight]'), [false, false, 2, true, true]);
     await page.send("Emulation.setEmulatedMedia", {media: ""});
     await run('H.words(1, () => "```d2\\nx\\n```\\n\\n## Three")');
-    await until("three diagrams", () => run("d2Studio.doc.diagrams.length === 3"));
+    await untilOn(page)("three diagrams", () => run("d2Studio.doc.diagrams.length === 3"));
     const now = 'd2Studio.doc.diagrams.map(({key, source, built}) => [key, source, built])', rows = [["One", "a; b; a -> b\n", "a; b; a -> b\n"], ["One (2)", "x\n", null], ["Three", "c\n", "c\n"]];
     assert.deepEqual(await run(now), rows);
     assert.equal(await run("d2Studio.doc.comments[0].diagram"), "Three", "the note goes with the heading");
@@ -216,7 +214,7 @@ test("the page as a file: hostile text, all of Read on paper, a typed diagram, a
     assert.equal(readFileSync(join(dir, "saved.md"), "utf8"), hostile.replace("## Two", "```d2\nx\n```\n\n## Three"));
     assert.equal(readComments(join(dir, "saved.comments.json"))[0].diagram, "Three");
     await run('H.$("#state").click(); H.$("#keep-drop").click(); H.named("Discard all changes", H.$("#keep")).click()');
-    await until("the page as it was built", () => run('H.state() === "No changes"'));
+    await untilOn(page)("the page as it was built", () => run('H.state() === "No changes"'));
     assert.deepEqual(await run(now), [["One", "a; b; a -> b\n", "a; b; a -> b\n"], ["Two", "c\n", "c\n"]]);
     assert.deepEqual(await run("H.errors"), []);
   } finally {
@@ -232,7 +230,7 @@ test("Read that opens before the pictures are drawn gets them", {timeout: 60_000
   try {
     page = await open(pathToFileURL(file).href, dir, READY, "1440,900");
     assert.ok(await page.run('document.querySelector("#mode-read").click(), d2Studio.doc.diagrams.filter((it) => !it.svg).length') > 0, "some pictures are not drawn at this time");
-    await until("every picture, and the words for the empty diagram", () => page.run('[...document.querySelectorAll("#read figure img")].filter((it) => it.naturalWidth > 0).length === 11 && document.querySelector("#read figure:last-of-type").textContent.includes("This diagram is empty")'));
+    await untilOn(page)("every picture, and the words for the empty diagram", () => page.run('[...document.querySelectorAll("#read figure img")].filter((it) => it.naturalWidth > 0).length === 11 && document.querySelector("#read figure:last-of-type").textContent.includes("This diagram is empty")'));
     assert.equal(await page.run('document.querySelectorAll("#outline img").length'), 11);
   } finally {
     await page?.close();

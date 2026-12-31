@@ -1,6 +1,3 @@
-// What a reviewer found wrong on 2026-12-25 while using the studio as a person, in headless Chrome: each case is one defect or one way that was missing.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/studio-person.test.mjs
 import assert from "node:assert/strict";
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -19,12 +16,11 @@ const STAMPEDE = readFileSync(new URL("cache-stampede.md", import.meta.url), "ut
 const pageFrom = (markdown, comments = []) => pageOf(dataFor(parseConcept(markdown, "c"), {name: "c", comments}));
 const note = (id, diagram, block = "") => ({id, diagram, block, label: block, text: `on ${diagram}`, at: "2026-12-25T00:00:00.000Z"});
 const READY = "globalThis.d2Studio && document.querySelector('#pic [data-block]')";
-const HELPERS = `globalThis.H = {errors: [], $: (text) => document.querySelector(text), all: (text) => [...document.querySelectorAll(text)], wait: (ms) => new Promise((done) => setTimeout(done, ms)), one: () => d2Studio.doc.diagrams[d2Studio.ui.n],
-  async until(ready) { for (let i = 0; i < 250 && !ready(); i++) await H.wait(30); return Boolean(ready()); }, state: () => H.$("#state-text").textContent, keysOf: () => d2Studio.doc.diagrams.map((it) => it.key),
+const HELPERS = `globalThis.H = {errors: [], $: (text) => document.querySelector(text), all: (text) => [...document.querySelectorAll(text)], one: () => d2Studio.doc.diagrams[d2Studio.ui.n],
+  async until(ready) { for (let i = 0; i < 250 && !ready(); i++) await passes(30); return Boolean(ready()); }, state: () => H.$("#state-text").textContent, keysOf: () => d2Studio.doc.diagrams.map((it) => it.key),
   menu(id, title) { d2Studio.select(id); const button = H.$('#quick [title^="' + title + '"]'); if (!button) return null; if (button.ariaPressed !== "true") button.click(); return H.on(".menu button").length ? H.on(".menu button") : null; },
   on: (text) => H.all("#quick " + text).map((it) => ({name: it.title || it.textContent, on: it.ariaPressed === "true"})), pressed: (id, title) => H.menu(id, title)?.filter((it) => it.on).map((it) => it.name),
   tile: (n, title) => H.all("#film .cell")[n].querySelector('[title="' + title + '"]').click(), toast: () => H.$("#toast").firstChild?.textContent, undo: () => H.$("#toast button").click(),
-  /** The page as its reader sees it: the diagrams, the texts, and the notes. */
   page: () => ({keys: H.keysOf(), prose: d2Studio.doc.prose, notes: d2Studio.doc.comments.map((it) => [it.id, it.diagram]), state: H.state()})};
   addEventListener("error", (event) => H.errors.push(event.message)); addEventListener("unhandledrejection", (event) => H.errors.push(String(event.reason?.stack ?? event.reason))); void 0`;
 
@@ -49,9 +45,10 @@ test("the studio as a person uses it", {timeout: 240_000, skip}, async (t) => {
         const {offers, takes} = await run(`(async () => { const list = H.menu(${JSON.stringify(id)}, "Shape")?.map((it) => it.name) ?? [], line = {"sequence diagram": "layout: sequence", hierarchy: "layout: hierarchical"}, takes = [];
           for (const name of ${JSON.stringify(ALL)}) if (await d2Studio.d2.compile(H.one().source + ${JSON.stringify(id)} + "." + (line[name] ?? "shape: " + name) + "\\n").then(() => true, () => false)) takes.push(name);
           return {offers: list, takes}; })()`);
-        // D2 also takes a table for a span that holds another one, and makes a row of the inner one: the menu does not offer that loss
-        assert.deepEqual(offers, id === "b.deep" ? takes.filter((name) => !["class", "sql-table"].includes(name)) : takes, id);
+        const tableWouldTurnInnerSpanIntoRow = id === "b.deep";
+        assert.deepEqual(offers, tableWouldTurnInnerSpanIntoRow ? takes.filter((name) => !["class", "sql-table"].includes(name)) : takes, id);
       }
+      assert.deepEqual(await run(`d2Studio.d2.compile(H.one().source + "b.deep.shape: sql-table\\n").then(({diagram}) => [diagram.shapes.some((it) => it.id === "b.deep.in"), diagram.shapes.find((it) => it.id === "b.deep").columns.map((it) => it.name.label)])`), [false, ["in"]], "D2 makes a row of the inner span");
       const made = await run(`(() => { H.$("#add-block").click(); return H.all("#maker-shapes .glyph").map((it) => it.title); })()`);
       const refused = await run(`(async () => { const out = []; for (const name of ${JSON.stringify(made)}) await d2Studio.d2.compile(H.one().source + "new\\nnew.shape: " + name + "\\n").catch(() => out.push(name)); return out; })()`);
       assert.deepEqual([made.length, refused], [25, []], "a new block too");
@@ -74,7 +71,7 @@ test("the studio as a person uses it", {timeout: 240_000, skip}, async (t) => {
     });
 
     const THREE = `# T\n\nIntro.\n\n## One\n\n${block(`${SET}a\n`)}\n## Two\n\nWords.\n\n${block(`${SET}b\n`)}\n## Three\n\n${block(`${SET}c\n`)}\nEnd.\n`, NOTES = [note("1", "One"), note("2", "Two", "b"), note("3", "Three"), note("4", "Two")];
-    const HISTORY = `(H.$("#open-history").click(), H.wait(200).then(() => H.all("#history-list .what").map((it) => it.textContent)))`;
+    const HISTORY = `(H.$("#open-history").click(), passes(200).then(() => H.all("#history-list .what").map((it) => it.textContent)))`;
     await probe("a diagram is deleted with its notes, also after a reload and in a saved copy, and Undo brings back all of it", THREE, async () => {
       const before = await run("H.page()"), away = {keys: ["One", "Three"], prose: [before.prose[0], "\n\n## Two\n\nWords.\n\n## Three\n\n", before.prose[3]], notes: [["1", "One"], ["3", "Three"]], state: "Kept in this browser"};
       assert.equal(before.state, "No changes");
@@ -103,7 +100,7 @@ test("the studio as a person uses it", {timeout: 240_000, skip}, async (t) => {
 
     await probe("the text that changed around a deleted diagram stays when it comes back", THREE, async () => {
       const back = async (n, change) => {
-        await run(`d2Studio.go(${n}).then(() => H.tile(${n}, "Delete diagram")).then(() => H.wait(300))`);
+        await run(`d2Studio.go(${n}).then(() => H.tile(${n}, "Delete diagram")).then(() => passes(300))`);
         await run(`d2Studio.doc.prose[${n}] = d2Studio.doc.prose[${n}]${change}; H.undo(); H.until(() => H.keysOf().length === 3)`);
         const out = await run("[d2Studio.doc.prose, H.keysOf()]");
         await show();
@@ -120,12 +117,13 @@ test("the studio as a person uses it", {timeout: 240_000, skip}, async (t) => {
 
     await probe("two diagrams that left in turn come back to their places, whatever the order", THREE, async () => {
       const before = await run("H.page()");
-      await run('d2Studio.go(0).then(() => H.tile(1, "Delete diagram")).then(() => H.wait(200)).then(() => d2Studio.go(1)).then(() => H.tile(0, "Delete diagram")).then(() => H.wait(200)).then(() => d2Studio.undo())'); // One leaves last and holds the step of Two
+      const deleteTwoThenOneThatHoldsItsStep = 'd2Studio.go(0).then(() => H.tile(1, "Delete diagram")).then(() => passes(200)).then(() => d2Studio.go(1)).then(() => H.tile(0, "Delete diagram")).then(() => passes(200))';
+      await run(`${deleteTwoThenOneThatHoldsItsStep}.then(() => d2Studio.undo())`);
       assert.deepEqual(await run("H.keysOf()"), ["One", "Three"]);
       await run("d2Studio.go(0).then(() => d2Studio.undo())");
       assert.deepEqual(await run("H.page()"), before);
-      // the steps are on two diagrams: the first one goes back first
-      await run('d2Studio.go(2).then(() => H.tile(0, "Delete diagram")).then(() => H.wait(200)).then(() => d2Studio.act("later")).then(() => d2Studio.go(0)).then(() => H.tile(1, "Delete diagram")).then(() => H.wait(300))');
+      const deleteOneFromThreeThenThreeFromTwo = 'd2Studio.go(2).then(() => H.tile(0, "Delete diagram")).then(() => passes(200)).then(() => d2Studio.act("later")).then(() => d2Studio.go(0)).then(() => H.tile(1, "Delete diagram")).then(() => passes(300))';
+      await run(deleteOneFromThreeThenThreeFromTwo);
       assert.deepEqual(await run("H.keysOf()"), ["Two"]);
       await run("d2Studio.undo()");
       assert.deepEqual(await run("H.keysOf()"), ["Two", "Three"]);
@@ -134,17 +132,18 @@ test("the studio as a person uses it", {timeout: 240_000, skip}, async (t) => {
     }, NOTES);
 
     await probe("an edit after Undo, and the way back to the later steps, lose no diagram", THREE, async () => {
-      await run('d2Studio.go(0).then(() => d2Studio.act("x")).then(() => d2Studio.undo()).then(() => H.tile(1, "Delete diagram")).then(() => H.wait(300))'); // the deletion takes the place of the step "x"
+      const deletionTakesPlaceOfUndoneStep = 'd2Studio.go(0).then(() => d2Studio.act("x")).then(() => d2Studio.undo()).then(() => H.tile(1, "Delete diagram")).then(() => passes(300))';
+      await run(deletionTakesPlaceOfUndoneStep);
       assert.deepEqual(await run("H.keysOf()"), ["One", "Three"]);
       await run('H.$("#open-history").click(); H.$("#history-back button").click(); H.until(() => H.keysOf().length === 3)');
       assert.deepEqual(await run("H.keysOf()"), ["One", "Two", "Three"]);
-      await run('H.wait(200).then(() => H.$("#history-back button").click()); H.until(() => H.keysOf().length === 2)');
+      await run('passes(200).then(() => H.$("#history-back button").click()).then(() => H.until(() => H.keysOf().length === 2))');
       assert.deepEqual(await run("H.keysOf()"), ["One", "Three"]);
     });
 
     await probe("the only diagram of the page can go and come back, also when the message is gone", `# T\n\n## One\n\n${block(`${SET}a\n`)}`, async () => {
       const before = await run("H.page()");
-      await run('H.tile(0, "Delete diagram"); H.wait(300)');
+      await run('H.tile(0, "Delete diagram"); passes(300)');
       assert.deepEqual(await run('[H.keysOf(), d2Studio.doc.prose, H.$("#app").dataset.mode]'), [[], ["# T\n"], "read"]);
       await run('H.$("#toast").replaceChildren()');
       await keys("<D-k>");
@@ -154,10 +153,10 @@ test("the studio as a person uses it", {timeout: 240_000, skip}, async (t) => {
     }, [note("1", "One")]);
 
     await probe("a deleted diagram stays deleted on a page that is built again, unless the agent changed it", THREE, async () => {
-      await run('d2Studio.go(0).then(() => H.tile(1, "Delete diagram")).then(() => H.wait(300))');
+      await run('d2Studio.go(0).then(() => H.tile(1, "Delete diagram")).then(() => passes(300))');
       for (const [next, names] of [[THREE.replace("Intro.", "New."), ["One", "Three"]], [THREE.replace("\nb\n", "\nb\nagent\n"), ["One", "Two", "Three"]]]) {
         await show(pageFrom(next, NOTES));
-        await run(`H.until(() => H.$("#toast button")).then(() => H.$("#state").click()).then(() => H.wait(100)).then(() => H.$("#older-list button").click()).then(() => H.wait(500))`);
+        await run(`H.until(() => H.$("#toast button")).then(() => H.$("#state").click()).then(() => passes(100)).then(() => H.$("#older-list button").click()).then(() => passes(500))`);
         assert.deepEqual(await run("H.keysOf()"), names);
         assert.deepEqual(await run("d2Studio.doc.diagrams.map((it) => it.source.trim().split('\\n').at(-1))"), names.length === 2 ? ["a", "c"] : ["a", "agent", "c"]);
         if (names.length === 2) assert.match((await run("d2Studio.doc.prose"))[0], /New\./);
@@ -181,12 +180,12 @@ test("the studio as a person uses it", {timeout: 240_000, skip}, async (t) => {
 
     const ABOUT = `${SET}cache: Cache\ndb\ncache -> db: reads\ncache -> db: writes\ncache.style.fill: "#FFF4CC"\ncache.shape: cylinder\ncache.label: Store\ncache.part\n(cache -> db)[1].style.animated: true\nbox: {\n  cache\n}\n`, rowOf = (text) => ABOUT.split("\n").indexOf(text);
     await probe("each statement about the selection has its line to the sheet, beside the sheet and under it", `# T\n\n${block(ABOUT)}`, async () => {
-      const firstRowOfEachLead = (id) => run(`d2Studio.select(${JSON.stringify(id)}); H.wait(200).then(() => d2Studio.ui.leads.filter((it) => it.kind === "own").map((it) => H.one().editor.lineAt(it.y)))`), bands = () => run('H.all("#bands .band.own").length'), drawn = () => run('H.all("#leaders path.lead.own").length');
+      const firstRowOfEachLead = (id) => run(`d2Studio.select(${JSON.stringify(id)}); passes(200).then(() => d2Studio.ui.leads.filter((it) => it.kind === "own").map((it) => H.one().editor.lineAt(it.y)))`), bands = () => run('H.all("#bands .band.own").length'), drawn = () => run('H.all("#leaders path.lead.own").length');
       assert.deepEqual([await firstRowOfEachLead("cache"), await bands(), await drawn()], [[rowOf("cache: Cache"), rowOf('cache.style.fill: "#FFF4CC"')], 4, 2], "lines that follow one another have one lead");
       assert.deepEqual(await run('H.all("#bands .band.own").map((it) => { const box = it.getBoundingClientRect(); return H.one().editor.lineAt(box.top + box.height / 2); })'), ["cache: Cache", 'cache.style.fill: "#FFF4CC"', "cache.shape: cylinder", "cache.label: Store"].map(rowOf), "each band stands on its line");
       assert.deepEqual([await firstRowOfEachLead("(cache -> db)[1]"), await bands()], [[rowOf("cache -> db: writes"), rowOf("(cache -> db)[1].style.animated: true")], 2]);
       assert.deepEqual([await firstRowOfEachLead("(cache -> db)[0]"), await bands()], [[rowOf("cache -> db: reads")], 1]);
-      await run('H.$("#turn").click(); H.wait(300)');
+      await run('H.$("#turn").click(); passes(300)');
       assert.equal((await firstRowOfEachLead("cache")).length > 0 && await drawn() > 0, true, "the text under the sheet");
       assert.deepEqual(await run('(() => { const edge = H.$("#stage").getBoundingClientRect().bottom; return d2Studio.ui.leads.every((it) => it.y > edge && it.x > 0 && it.x < innerWidth); })()'), true);
       await run('H.$("#turn").click()');
@@ -204,15 +203,15 @@ test("the studio as a person uses it", {timeout: 240_000, skip}, async (t) => {
       await start();
       await run('H.$("#stage").focus()');
       await keys("<Esc>");
-      assert.deepEqual([await label(), await run("H.wait(2300).then(() => d2Studio.ui.board)")], ["Play", "steps.one"]);
+      assert.deepEqual([await label(), await run("passes(2300).then(() => d2Studio.ui.board)")], ["Play", "steps.one"]);
       await start();
-      await run('H.$("#boards button").click(); H.wait(2300)');
+      await run('H.$("#boards button").click(); passes(2300)');
       assert.deepEqual([await label(), await run("d2Studio.ui.board")], ["Play", ""]);
       await page.send("Emulation.setEmulatedMedia", {features: [{name: "prefers-reduced-motion", value: "reduce"}]});
       await start();
       assert.equal(await run("d2Studio.ui.motion"), false, "a press plays also where the system asks for less motion");
       await page.send("Emulation.setEmulatedMedia", {features: []});
-      await run("d2Studio.go(1).then(() => H.wait(2300))");
+      await run("d2Studio.go(1).then(() => passes(2300))");
       assert.deepEqual([await label(), await run("[d2Studio.ui.n, d2Studio.ui.board]")], [null, [1, ""]], "layers are places, not moments");
     });
 
@@ -229,10 +228,10 @@ test("the studio as a person uses it", {timeout: 240_000, skip}, async (t) => {
         await run('H.$("#note-text").value = "why?"; H.$("#composer").requestSubmit(); H.$("#who-skip").click(); H.until(() => H.state() === "Saved in s.md")');
         assert.equal(await review(), false);
         const before = text();
-        await run('H.tile(0, "Delete diagram"); H.wait(100).then(() => H.until(() => H.state() === "Saved in s.md"))');
+        await run('H.tile(0, "Delete diagram"); passes(100).then(() => H.until(() => H.state() === "Saved in s.md"))');
         assert.deepEqual([parseConcept(text(), "s").diagrams.map((it) => it.key), readComments(join(dir, "s.comments.json"))], [["Two", "Three"], []]);
         assert.deepEqual(await run("[d2Studio.doc.gone, d2Studio.doc.comments]"), [[], []], "the file is the page now");
-        await run('H.undo(); H.wait(100).then(() => H.until(() => H.state() === "Saved in s.md"))');
+        await run('H.undo(); passes(100).then(() => H.until(() => H.state() === "Saved in s.md"))');
         assert.deepEqual([text(), readComments(join(dir, "s.comments.json")).map((it) => it.text)], [before, ["why?"]]);
         assert.deepEqual(await run("H.errors"), []);
       } finally { await server.close(); }

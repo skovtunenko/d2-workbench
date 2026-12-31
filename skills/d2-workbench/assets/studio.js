@@ -3,13 +3,17 @@
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
 const offline = Boolean($("engine")), pristine = root.cloneNode(true); // the offline studio that a reader exports starts from the page as it came
+pristine.querySelector("#loading").replaceWith($("loading").asItCame);
+$("loading").dataset.started = "";
+$("loading-text").textContent = "Starting the diagram editor…";
 const COLORED_LANGUAGES = ["bash", "c", "go", "java", "javascript", "json", "markdown", "python", "rust", "sql", "typescript", "yaml"];
 const PARTS = {engine: "d2.js", worker: "worker.js", marked: "marked.js", lib: "lib.js", "d2-pane": "d2-pane.js", "md-pane": "md-pane.js", overtype: "overtype.js", "vim-core": "vim.js", "vim-adapter": "vim-adapter.js", hljs: "highlight.js", ...Object.fromEntries(COLORED_LANGUAGES.map((name) => [`hljs-${name}`, `highlight-${name}.js`]))};
-const part = (id) => import($(id) ? URL.createObjectURL(new Blob([$(id).textContent], {type: "text/javascript"})) : new URL(PARTS[id], document.baseURI).href);
+const textOf = (id) => [...document.querySelectorAll(`#${id}, [data-more="${id}"]`)].map((it) => it.textContent).join("");
+const part = (id) => import($(id) ? URL.createObjectURL(new Blob([textOf(id)], {type: "text/javascript"})) : new URL(PARTS[id], document.baseURI).href);
 const [{D2}, lib, {Marked}, {d2Editor}, {mdPane}, {initVim}, {vimAdapter}, {default: hljs}, ...grammars] = await Promise.all(["engine", "lib", "marked", "d2-pane", "md-pane", "vim-core", "vim-adapter", "hljs", ...COLORED_LANGUAGES.map((name) => `hljs-${name}`), "overtype"].map(part));
 COLORED_LANGUAGES.forEach((name, n) => hljs.registerLanguage(name, grammars[n].default));
 const {OverType} = globalThis;
-const d2 = new D2(offline ? {workerURL: "data:text/javascript;charset=utf-8," + encodeURIComponent($("worker").textContent)} : {});
+const d2 = new D2(offline ? {workerURL: "data:text/javascript;charset=utf-8," + encodeURIComponent(textOf("worker"))} : {});
 const VERSION = (await d2.version()).replace(/^v/, "");
 
 const doc = JSON.parse($("data").textContent);
@@ -2482,8 +2486,10 @@ const PICTURES = "img-src data: blob:";
 async function studioNow() {
   const page = pristine.cloneNode(true);
   // what the host of an artifact added to the page stays behind
-  for (const extra of page.querySelectorAll("script:not(#data, #main, [type='text/plain']), style:not(#css), link:not([rel=icon]), meta[http-equiv]:not([content='img-src data: blob:']), base")) extra.remove();
+  for (const extra of page.querySelectorAll("script:not(#data, #main, #loader, [type='text/plain']), style:not(#css), link:not([rel=icon]), meta[http-equiv]:not([content='img-src data: blob:']), base")) extra.remove();
   describe(page.querySelector("head"));
+  page.querySelector("#loading > strong").textContent = doc.title;
+  page.querySelector("#loading > p").textContent = lib.summaryOf(doc, markdown);
   page.querySelector("#data").textContent = JSON.stringify(dataNow()).replaceAll("<", "\\u003c");
   for (const [id, file] of Object.entries(PARTS)) if (!page.querySelector(`#${id}`)) {
     const answer = await fetch(new URL(file, document.baseURI));
@@ -2763,6 +2769,7 @@ lay();
 changed();
 /** For a check from outside: the state of the studio and its main actions. */
 globalThis.d2Studio = Object.freeze({ui, doc, d2, act, put, undo, redo, jump, select, go, goBoard, draw, setView, useTheme, applyAll, notes, markdownNow, reviewNow, pageNow, studioNow, saveTo, pictures});
+$("loading").remove();
 if (doc.diagrams.length) {
   const drawn = go(0);
   if (doc.open === "read") mode("read"); // before the first picture: the studio does not flash up

@@ -1,6 +1,3 @@
-// What the page and the scripts share, without a browser: the defects that the fourth review found on 2026-12-26.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/review4-lib.test.mjs
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";

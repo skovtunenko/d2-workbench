@@ -7,9 +7,10 @@ description: >-
   to D2, and checks and exports D2. Use when the user says "use d2 workbench"
   or pastes a review that such a page made.
 metadata:
-  version: "2026.1227.1"
+  version: "2026.1230.1"
   kind: workflow
   state: stateful
+  author: skovtunenko
   inspired-by: "https://github.com/d2lang/d2/tree/master/skills/d2"
 ---
 

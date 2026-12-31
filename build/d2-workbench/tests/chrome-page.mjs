@@ -1,27 +1,31 @@
-// Chrome for the tests, the parts of the skill's page, and one page in headless Chrome that real keys drive over the DevTools protocol.
-// D2_WORKBENCH_BROWSER=required (the default when CI is set) runs the tests in Chrome also where Chrome cannot start, and they fail there;
-// D2_WORKBENCH_BROWSER=optional (the default elsewhere) skips them and says why.
+// Chrome for the tests: one page in headless Chrome that real keys drive over the DevTools protocol.
+// The page has a clock that a test moves: `passes(ms)` takes the page `ms` ahead at once, `until(condition)` moves it until the condition holds, and `comes(condition)` leaves the clock alone.
+// The page always has a mouse, as `(hover: hover) and (pointer: fine)`: a server has none, and Chrome would then hide all that a pointer opens.
+// BROWSER_TESTS=required (the default when CI is set) runs the tests in Chrome also where Chrome cannot start, and they fail there;
+// BROWSER_TESTS=optional (the default elsewhere) skips them and says why.
 import {spawn, spawnSync} from "node:child_process";
-import {mkdtempSync, readFileSync, rmSync} from "node:fs";
+import {mkdtempSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {skillUrl} from "./skill-path.mjs";
-const {findChrome} = await import(skillUrl("scripts/lib/chrome.mjs"));
+import {findChrome} from "./find-chrome.mjs";
+import {PAGE_CLOCK, pagePasses} from "./page-clock.mjs";
 
 export const chrome = findChrome();
 function starts() {
   const folder = mkdtempSync(join(tmpdir(), "d2-chrome-test-"));
   try { return spawnSync(chrome, ["--headless=new", "--disable-gpu", "--no-first-run", `--user-data-dir=${folder}`, "--dump-dom", "data:text/html,<p>up"], {encoding: "utf8", timeout: 30_000, killSignal: "SIGKILL"}).stdout?.includes("<p>up"); } finally { rmSync(folder, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
 }
-const REQUIRED = (process.env.D2_WORKBENCH_BROWSER ?? (process.env.CI ? "required" : "optional")) === "required";
+const REQUIRED = (process.env.BROWSER_TESTS ?? (process.env.CI ? "required" : "optional")) === "required";
 export const missing = !chrome ? "no Chrome found; set CHROME_BIN to its path" : starts() ? false : "Chrome does not start here, as in a sandbox";
 export const skip = REQUIRED ? false : missing;
-export const fileOf = (file) => new URL(skillUrl(`${file.startsWith("vendor/") ? "scripts/_" : "assets/"}${file}`));
-export const own = (file) => readFileSync(fileOf(file), "utf8");
 const NAMED = {Esc: ["Escape", 27], CR: ["Enter", 13, "\r"], Tab: ["Tab", 9], BS: ["Backspace", 8], Del: ["Delete", 46], Left: ["ArrowLeft", 37], Down: ["ArrowDown", 40]};
-/** Opens an address and waits until `ready` holds there. `run(js)` gives the value; `keys(text)` presses keys as Vim writes them: <Esc>, <C-r>, and <D-z> or <D-S-z> with ⌘. `still()` waits for the end of a view transition: until then the page takes no press, and `elementFromPoint` gives only the root. `folder` gets the browser's profile. Motion is on whatever the system asks for; a test of less motion sets `Emulation.setEmulatedMedia`. */
-export async function open(url, folder, ready, size = "1000,500") {
-  const browser = spawn(chrome, ["--headless=new", "--disable-gpu", "--disable-extensions", "--no-first-run", "--force-prefers-no-reduced-motion", `--user-data-dir=${join(folder, "profile")}`, `--window-size=${size}`, "--remote-debugging-pipe", "about:blank"], {stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"]});
+const MOTION_ON_WHATEVER_THE_SYSTEM_ASKS_FOR = "--force-prefers-no-reduced-motion", CONTROL = 2, COMMAND = 4, SHIFT = 8;
+const MOUSE_ALSO_ON_A_SERVER_WITHOUT_ONE = "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4";
+const PAGE_TAKES_NO_PRESS_UNTIL_VIEW_TRANSITION_ENDS = "(async () => { while (document.activeViewTransition) await new Promise(requestAnimationFrame); })()";
+const heldAtSomeFrame = (condition) => `new Promise((done) => { const look = () => { let held = false; try { held = ${condition}; } catch {} if (held) done(true); else requestAnimationFrame(look); }; look(); })`;
+const GIVE_UP_AFTER_MS_OF_THE_PAGE = 10_000, A_LITTLE_MS = 30;
+export async function open(url, folderOfProfile, readyExpression, size = "1000,500", flags = []) {
+  const browser = spawn(chrome, ["--headless=new", "--disable-gpu", "--disable-extensions", "--no-first-run", MOUSE_ALSO_ON_A_SERVER_WITHOUT_ONE, ...flags, MOTION_ON_WHATEVER_THE_SYSTEM_ASKS_FOR, `--user-data-dir=${join(folderOfProfile, "profile")}`, `--window-size=${size}`, "--remote-debugging-pipe", "about:blank"], {stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"]});
   const waiting = new Map();
   let text = "", last = 0, session;
   browser.stdio[4].setEncoding("utf8").on("data", (chunk) => {
@@ -38,19 +42,28 @@ export async function open(url, folder, ready, size = "1000,500") {
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
     return result.value;
   };
-  const keys = async (typed) => {
-    for (const [token] of typed.matchAll(/<[\w-]+\[?>|./gsu)) {
+  const keys = async (vimNotation) => {
+    for (const [token] of vimNotation.matchAll(/<[\w-]+\[?>|./gsu)) {
       const [, mods = "", name] = /^<((?:[CDS]-)*)(\w+|\[)>$/.exec(token) ?? [], [key, code, letters = ""] = NAMED[name] ?? [name ?? token, 0, mods ? "" : token];
-      const press = {key, windowsVirtualKeyCode: code || (/\w/.test(key) ? key.toUpperCase().charCodeAt(0) : 0), modifiers: (mods.includes("C") ? 2 : 0) + (mods.includes("D") ? 4 : 0) + (mods.includes("S") ? 8 : 0)};
+      const press = {key, windowsVirtualKeyCode: code || (/\w/.test(key) ? key.toUpperCase().charCodeAt(0) : 0), modifiers: (mods.includes("C") ? CONTROL : 0) + (mods.includes("D") ? COMMAND : 0) + (mods.includes("S") ? SHIFT : 0)};
       await send("Input.dispatchKeyEvent", {type: letters && !mods ? "keyDown" : "rawKeyDown", text: mods ? "" : letters, ...press});
       await send("Input.dispatchKeyEvent", {type: "keyUp", ...press});
     }
   };
-  const go = async (to) => {
-    await send("Page.navigate", {url: to});
-    for (let i = 0; i < 400 && !(await run(`Boolean(${ready})`).catch(() => false)); i++) await new Promise((done) => setTimeout(done, 50));
+  const comes = async (condition) => { while (!(await run(heldAtSomeFrame(condition)).catch(() => false))); return true; };
+  const go = async (to) => { await send("Page.navigate", {url: to}); await comes(readyExpression); };
+  const passes = (ms) => run(pagePasses(ms));
+  const until = async (condition) => {
+    for (let passed = 0; passed < GIVE_UP_AFTER_MS_OF_THE_PAGE; passed += A_LITTLE_MS) {
+      const held = await (typeof condition === "function" ? condition() : run(condition));
+      if (held) return held;
+      await passes(A_LITTLE_MS);
+    }
+    return false;
   };
-  const still = () => run("(async () => { while (document.activeViewTransition) await new Promise(requestAnimationFrame); })()");
+  const still = () => run(PAGE_TAKES_NO_PRESS_UNTIL_VIEW_TRANSITION_ENDS);
+  await send("Page.enable");
+  await send("Page.addScriptToEvaluateOnNewDocument", {source: PAGE_CLOCK});
   await go(url);
-  return {run, keys, send, go, still, close: () => new Promise((done) => { browser.on("exit", done); browser.kill(); })};
+  return {run, keys, send, go, comes, passes, until, still, close: () => new Promise((done) => { browser.on("exit", done); browser.kill(); })};
 }

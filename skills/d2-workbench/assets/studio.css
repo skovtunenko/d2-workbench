@@ -69,7 +69,13 @@ kbd { font: 500 var(--t0)/1 var(--mono); padding: 3px 5px; border: 1px solid var
 [data-state=own] .lamp { background: var(--accent); } [data-state=ok] .lamp { background: var(--new); } [data-state=bad] .lamp { background: var(--bad); }
 [data-state=busy] .lamp { background: transparent; border: 2px solid var(--accent); }
 
-#no-script { max-width: 40em; margin: 0 auto; padding: 64px 24px; font-size: 18px; line-height: 1.6; } #no-script strong { font-size: 26px; line-height: 1.25; }
+.start { display: grid; grid-template-columns: minmax(0, 34em); justify-content: center; align-content: center; justify-items: start; gap: 12px; min-height: 100dvh; padding: 24px; font-size: 18px; line-height: 1.6; }
+.start p { margin: 0; } .start strong { font-size: 26px; line-height: 1.25; } .start .mark { display: block; width: 40px; height: 40px; } .start a { color: var(--accent); }
+#loading { position: fixed; inset: 0; z-index: 10; overflow: auto; background: var(--bg); }
+#loading > * { animation: appear .2s .25s backwards; } @keyframes appear { from { opacity: 0; } }
+#loading progress { width: 100%; margin-top: 12px; accent-color: var(--accent); }
+#loading .dim { font-size: var(--t3); }
+body:has(> #loading) > #app { visibility: hidden; }
 
 #app { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 #top { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; height: 48px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--hair); }

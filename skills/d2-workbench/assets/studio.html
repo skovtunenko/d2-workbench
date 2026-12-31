@@ -14,10 +14,48 @@
 <style id="css">
 {{css}}
 </style>
-<noscript><style>#app, #licenses-close { display: none; } body { overflow: auto; } #licenses:target { display: block; position: static; margin: 24px auto; } #licenses tr[hidden] { display: table-row !important; }</style></noscript>
+<noscript><style>#app, #loading, #licenses-close { display: none; } body { overflow: auto; } #licenses:target { display: block; position: static; margin: 24px auto; } #licenses tr[hidden] { display: table-row !important; }</style></noscript>
 </head>
 <body>
-<noscript><div id="no-script" lang="en"><strong lang="{{lang}}">{{title}}</strong><p>This page needs JavaScript: it draws the diagrams in your browser. Turn JavaScript on, then reload the page.</p><p><a href="#licenses">Licenses</a></p></div></noscript>
+<noscript><div id="no-script" class="start" lang="en"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect class="ground" width="24" height="24" rx="6"/><rect x="5" y="5" width="8.5" height="6" rx="1.6"/><path d="M9.2 11v3.3a2.2 2.2 0 002.2 2.2h2.4"/><circle class="dot" cx="16.6" cy="16.5" r="2.8"/></svg><strong lang="{{lang}}">{{title}}</strong><p><b>JavaScript is off in this browser.</b> The page needs it to draw the diagrams. Turn JavaScript on, then reload the page.</p><p><a href="#licenses">Licenses</a></p></div></noscript>
+<div id="loading" class="start" lang="en"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect class="ground" width="24" height="24" rx="6"/><rect x="5" y="5" width="8.5" height="6" rx="1.6"/><path d="M9.2 11v3.3a2.2 2.2 0 002.2 2.2h2.4"/><circle class="dot" cx="16.6" cy="16.5" r="2.8"/></svg><strong lang="{{lang}}">{{title}}</strong><p lang="{{lang}}">{{summary}}</p>
+  <progress aria-label="Loading the page"></progress>
+  <p id="loading-text" role="status">Loading the diagram editor…</p>
+  <p id="loading-why" class="dim">The whole D2 engine comes with this page, so the first load takes a while.</p>
+  <button type="button" class="primary" hidden>Reload the page</button>
+</div>
+<script id="loader">
+{
+  const loading = document.getElementById("loading"), bar = loading.querySelector("progress"), button = loading.querySelector("button"), says = document.getElementById("loading-text"), why = document.getElementById("loading-why");
+  const USUAL = [says.textContent, why.textContent], SILENCE_MS = 10_000;
+  let loaded = 0, lastData = performance.now(), failed = false;
+  loading.asItCame = loading.cloneNode(true);
+  const tell = ([text, reason], canReload) => {
+    if (says.textContent === text) return;
+    [says.textContent, why.textContent, button.hidden] = [text, reason, !canReload];
+  };
+  const watch = setInterval(() => {
+    let now = 0;
+    for (const {textContent} of document.querySelectorAll("script[type='text/plain']")) now += textContent.length;
+    if (now > loaded) [loaded, lastData, bar.value] = [now, performance.now(), now / {{size}}];
+    if (performance.now() - lastData > SILENCE_MS) tell(["The download has stopped.", "No data has come for 10 seconds. Check the connection, then reload the page."], true);
+    else tell(USUAL, false);
+  }, 100);
+  const fail = (reason) => {
+    if (failed || document.readyState === "loading") return;
+    clearInterval(watch);
+    failed = bar.hidden = true;
+    tell(["The page did not start.", reason], true);
+  };
+  button.onclick = () => location.reload();
+  addEventListener("error", (event) => fail(event.error?.message ?? event.message));
+  addEventListener("unhandledrejection", (event) => fail(String(event.reason?.message ?? event.reason)));
+  addEventListener("DOMContentLoaded", () => {
+    clearInterval(watch);
+    if (!("started" in loading.dataset)) fail("The download ended before the end of the page.");
+  });
+}
+</script>
 {{sprite}}
 
 <div id="app" lang="en" data-mode="{{open}}" data-code="on" data-notes="off">

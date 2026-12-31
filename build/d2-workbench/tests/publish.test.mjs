@@ -1,7 +1,5 @@
-// What a page needs when it goes to readers, such as onto a website: the view that it opens in, a copy button on its code, a text for a browser without JavaScript, and what its head says about it.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/publish.test.mjs
 import assert from "node:assert/strict";
+import {createServer} from "node:http";
 import {mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -47,8 +45,7 @@ test("the license list names the skill and every library, each with its version,
 test("a page to publish in the browser", {timeout: 120_000, skip}, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "d2-publish-test-")), file = join(dir, "c.html"), url = pathToFileURL(file).href;
   writeFileSync(file, pageFrom(MD));
-  const page = await open(url, dir, "globalThis.d2Studio && document.querySelector('#read figure img')", "1000,700"), {run, keys, send} = page;
-  const until = async (ready) => { for (let i = 0; i < 100 && !(await run(ready)); i++) await new Promise((done) => setTimeout(done, 50)); return run(ready); };
+  const page = await open(url, dir, "globalThis.d2Studio && document.querySelector('#read figure img')", "1000,700"), {run, keys, send, until} = page;
   try {
     await t.test("it opens in Read, with its diagram drawn", async () => {
       assert.deepEqual(await run(`[document.getElementById("app").dataset.mode, document.getElementById("mode-read").ariaPressed, document.getElementById("stage").checkVisibility(), document.querySelectorAll("#read figure img").length]`), ["read", "true", false, 1]);
@@ -98,7 +95,8 @@ test("a page to publish in the browser", {timeout: 120_000, skip}, async (t) => 
         return [page.title, meta("og:title"), meta("description"), meta("og:description"), meta("generator"), page.querySelectorAll("#read .copy").length, page.querySelectorAll("#read .made button").length]; })()`), ["New", "New", "Other words.", "Other words.", `D2 Workbench ${VERSION}`, 0, 0], out);
       assert.match(await run("d2Studio.pageNow()"), /<footer class="made"/);
       const saved = await run("d2Studio.studioNow()");
-      assert.deepEqual([dataOf(saved).open, /data-mode="(\w+)"/.exec(saved)[1], saved.includes("This page needs JavaScript")], ["read", "read", true]);
+      assert.match(saved, /<div id="loading"[^]+?<strong lang="en">New<\/strong><p lang="en">Other words\.<\/p>/);
+      assert.deepEqual([dataOf(saved).open, /data-mode="(\w+)"/.exec(saved)[1], saved.includes("JavaScript is off in this browser")], ["read", "read", true]);
     });
 
     await t.test("a click on the diagram opens the studio", async () => {
@@ -109,16 +107,71 @@ test("a page to publish in the browser", {timeout: 120_000, skip}, async (t) => 
     });
 
     await t.test("without JavaScript it shows only the text that asks for it", async () => {
+      const comesWhileClockOfPageCannotRun = async (condition) => { while (!(await run(condition))); return true; };
       await send("Emulation.setScriptExecutionDisabled", {value: true});
       await send("Page.navigate", {url});
-      assert.ok(await until(`document.getElementById("no-script")?.checkVisibility()`));
+      assert.ok(await comesWhileClockOfPageCannotRun(`document.getElementById("no-script")?.checkVisibility()`));
       assert.deepEqual(await run(`[document.getElementById("no-script").innerText.replace(/\\s+/g, " "), [...document.body.children].filter((it) => it.localName !== "noscript" && it.checkVisibility() && it.innerText?.trim()).map((it) => it.id)]`),
-        [`Orders & "bills" This page needs JavaScript: it draws the diagrams in your browser. Turn JavaScript on, then reload the page. Licenses`, []]);
+        [`Orders & "bills" JavaScript is off in this browser. The page needs it to draw the diagrams. Turn JavaScript on, then reload the page. Licenses`, []]);
       await send("Page.navigate", {url: `${url}#licenses`});
-      assert.ok(await until(`document.getElementById("license-d2").checkVisibility()`), "the list needs no JavaScript");
+      assert.ok(await comesWhileClockOfPageCannotRun(`document.getElementById("license-d2")?.checkVisibility()`), "the list needs no JavaScript");
     });
   } finally {
     await page.close();
+    rmSync(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
+  }
+});
+
+test("a page that is still loading says so, and says when it cannot start", {timeout: 120_000, skip}, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "d2-loading-test-")), html = pageFrom(MD), half = html.length / 2, waiting = [];
+  const answers = {
+    "/slow": (response) => { response.write(html.slice(0, half)); waiting.push(() => response.end(html.slice(half))); },
+    "/whole": (response) => response.end(html),
+    "/short": (response) => response.end(html.slice(0, half)),
+    "/broken": (response) => response.end(html.replace('<script type="text/plain" id="engine">', "$&throw new Error('no engine');")),
+  };
+  const server = createServer((request, response) => {
+    response.writeHead(answers[request.url] ? 200 : 404, {"content-type": "text/html; charset=utf-8"});
+    (answers[request.url] ?? (() => response.end()))(response);
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const page = await open("about:blank", dir, "true", "1000,700"), {run, send, comes, passes} = page;
+  const visit = (path) => { send("Page.navigate", {url: `http://127.0.0.1:${server.address().port}${path}`}).catch(() => {}); };
+  const text = () => run(`document.getElementById("loading").innerText.replace(/\\s+/g, " ")`);
+  try {
+    await t.test("half of the download fills about half of the bar, and the editor stays hidden", async () => {
+      visit("/slow");
+      assert.ok(await comes(`document.querySelector("#loading progress")?.value > .3`));
+      assert.ok(await run(`document.querySelector("#loading progress").value < .7`));
+      assert.equal(await text(), `Orders & "bills" ${SUMMARY} Loading the diagram editor… The whole D2 engine comes with this page, so the first load takes a while.`);
+      assert.equal(await run(`document.getElementById("mode-read").checkVisibility({visibilityProperty: true})`), false);
+    });
+
+    await t.test("a download that stands still offers a reload, and the page still starts when the rest comes", async () => {
+      await passes(11_000);
+      assert.ok(await comes(`document.querySelector("#loading button").checkVisibility()`));
+      assert.match(await text(), /The download has stopped\. No data has come for 10 seconds\. .+ Reload the page$/);
+      waiting.pop()();
+      assert.ok(await comes(`Boolean(globalThis.d2Studio && document.querySelector("#read figure img"))`));
+      assert.deepEqual(await run(`[document.getElementById("loading"), document.getElementById("mode-read").checkVisibility({visibilityProperty: true})]`), [null, true]);
+    });
+
+    await t.test("the page that a reader exports has the loading screen as it came", async () => {
+      const screens = await run(`(async () => [await d2Studio.studioNow(), await (await fetch("/whole")).text()].map((source) => { const page = new DOMParser().parseFromString(source, "text/html"); return page.getElementById("loading").outerHTML + page.getElementById("loader").textContent; }))()`);
+      assert.equal(screens[0], screens[1]);
+    });
+
+    await t.test("a page that ends too early, and one with a broken engine, say that they did not start", async () => {
+      for (const [path, why] of [["/short", "The download ended before the end of the page."], ["/broken", "no engine"]]) {
+        visit(path);
+        assert.ok(await comes(`location.pathname === "${path}" && document.querySelector("#loading button")?.checkVisibility()`), path);
+        assert.ok((await text()).endsWith(`The page did not start. ${why} Reload the page`), await text());
+      }
+    });
+  } finally {
+    await page.close();
+    server.closeAllConnections();
+    server.close();
     rmSync(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
   }
 });

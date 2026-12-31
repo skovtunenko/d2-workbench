@@ -73,6 +73,9 @@ function licenseRows(version, icons) {
 <tr id="license-${it.id}" hidden><td colspan="3"><pre tabindex="0" role="region" aria-label="${escape(`License of ${it.name}`)}">${escape(it.text)}</pre></td></tr>`).join("\n");
 }
 
+const PIECE_THAT_SHOWS_PROGRESS = /[\s\S]{1,65536}/gu;
+const inPieces = (id, text) => text.match(PIECE_THAT_SHOWS_PROGRESS).map((piece, n) => `<script type="text/plain" ${n ? "data-more" : "id"}="${id}">${piece}</script>`).join("\n");
+
 export function pageOf(data, files = null) {
   const vendor = (name, file) => own(`scripts/_vendor/${name}/${file}`);
   // [id of a part in the page, its file beside the page, its text], as PARTS of studio.js names them
@@ -85,8 +88,8 @@ export function pageOf(data, files = null) {
   for (const [key, , text] of [...parts, ["app", "", app]]) if (/<\/script|<!--[\s\S]*<script/i.test(text)) throw new Error(`${key}: its text would end the script element of the page`);
   files?.push(...parts.map(([, file, text]) => [file, text]));
   const version = /^  version: "([^"]+)"/m.exec(own("SKILL.md"))[1];
-  const fill = {lang: data.lang, title: escape(data.title), summary: escape(summaryOf(data, new Marked())), version, home: HOME, d2: JSON.parse(own("scripts/_vendor/d2/PIN.json")).release, licenses: licenseRows(version, data.server || Object.keys(data.icons ?? {}).length > 0), open: data.open, css: own("assets/studio.css"), app, sprite: spriteOf(),
-    data: JSON.stringify(data).replaceAll("<", "\\u003c"), parts: files ? "" : parts.map(([id, , text]) => `<script type="text/plain" id="${id}">${text}</script>`).join("\n")};
+  const fill = {lang: data.lang, title: escape(data.title), summary: escape(summaryOf(data, new Marked())), version, home: HOME, size: parts.reduce((sum, [, , text]) => sum + text.length, 0), d2: JSON.parse(own("scripts/_vendor/d2/PIN.json")).release, licenses: licenseRows(version, data.server || Object.keys(data.icons ?? {}).length > 0), open: data.open, css: own("assets/studio.css"), app, sprite: spriteOf(),
+    data: JSON.stringify(data).replaceAll("<", "\\u003c"), parts: files ? "" : parts.map(([id, , text]) => inPieces(id, text)).join("\n")};
   return own("assets/studio.html").replace(/\{\{(\w+)\}\}/g, (_, key) => fill[key]);
 }
 
