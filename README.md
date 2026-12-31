@@ -1,6 +1,6 @@
 # D2 Workbench
 
-[![check](https://github.com/skovtunenko/d2-workbench/actions/workflows/check.yml/badge.svg)](https://github.com/skovtunenko/d2-workbench/actions/workflows/check.yml)
+[![check](https://github.com/skovtunenko/d2-workbench/actions/workflows/check.yml/badge.svg?event=pull_request)](https://github.com/skovtunenko/d2-workbench/actions/workflows/check.yml?query=event%3Apull_request)
 [![release](https://img.shields.io/github/v/release/skovtunenko/d2-workbench?sort=date)](https://github.com/skovtunenko/d2-workbench/releases/latest)
 [![runtime](https://img.shields.io/badge/runtime-Bun%20or%20Node.js-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![license](https://img.shields.io/github/license/skovtunenko/d2-workbench)](https://github.com/skovtunenko/d2-workbench/blob/main/LICENSE)
@@ -146,8 +146,8 @@ site/                  the website: a concept file, and a script that adds the e
 This repository receives releases from a private source repository, and each
 release replaces every file. Send a change as an issue or a pull request, and
 the maintainer applies it in the source.
-A release has a calendar version, `vYYYY.MDD.N`, equal to the version of
-the skill.
+A release has a calendar version, `vYYYY.MDD.N`, equal to the version of the
+skill. `v2027.105.2` is the second version of January 5, 2027.
 
 ## Development
 
