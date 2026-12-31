@@ -1,6 +1,3 @@
-// Sentences of SKILL.md, of the references, and of the flow that a fourth review found false or missing: what a sentence says of the program is asked of the program here.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/review4-text.test.mjs
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync} from "node:fs";
@@ -94,7 +91,7 @@ test("a title and a description each make the picture one image for a screen rea
     assert.match(await opening("description: D\n"), /role="img" aria-labelledby="[\w-]+-desc"/);
   });
   assert.match(read("references/d2-language.md"), /Leave `title` and `description` out: each one makes the whole picture one image for a screen reader/);
-  const sourcesLogNotInPublicRepository = beside("UPSTREAM.md");
+  const sourcesLogNotInPublicRepository = beside("provenance/UPSTREAM.md");
   if (existsSync(sourcesLogNotInPublicRepository)) assert.match(readFileSync(sourcesLogNotInPublicRepository, "utf8"), /with a title or a description, D2 sets `role="img"` on the whole picture/);
 });
 

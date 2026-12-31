@@ -1,6 +1,3 @@
-// What the third review found in the commands: files that a failed or repeated command leaves, wrong calls, warnings of a page, and the view that a page opens in.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/review3-commands.test.mjs
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
@@ -24,8 +21,7 @@ const mdOf = (...texts) => `# Title\n\nWords.\n${texts.map((text, n) => `\n## Pa
 const inFolder = async (work) => { const dir = mkdtempSync(join(tmpdir(), "d2-review3-test-")); try { return await work(dir, (name, text) => { const path = join(dir, name); writeFileSync(path, text); return path; }); } finally { rmSync(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); } };
 const read = (path) => readFileSync(path, "utf8"), modeOf = (html) => /data-mode="(\w+)"/.exec(html)[1];
 const changed = (html, change) => { const data = dataOf(html); change(data); return html.replace(/(id="data">)[\s\S]*?(<\/script>)/, (_, open, close) => open + JSON.stringify(data).replaceAll("<", "\\u003c") + close); };
-/** The data of a page whose reader deleted diagram `n`, as deleteDiagram of studio.js leaves it. */
-const without = (n) => (data) => { const [{built}] = data.diagrams.splice(n, 1); data.prose.splice(n, 2, data.prose[n].replace(/## .*\n\n$/, "") + data.prose[n + 1].trimStart()); data.gone = [{n, built}]; };
+const dataAsDeleteDiagramOfStudioLeavesIt = (n) => (data) => { const [{built}] = data.diagrams.splice(n, 1); data.prose.splice(n, 2, data.prose[n].replace(/## .*\n\n$/, "") + data.prose[n + 1].trimStart()); data.gone = [{n, built}]; };
 const needsShell = process.platform === "win32" && "needs a shell";
 
 test("gif: arrows move also on a machine that asks for less motion", {timeout: 120_000, skip: skip || needsShell || (!hasFfmpeg() && "no ffmpeg found")}, () => inFolder((dir, write) => {
@@ -46,7 +42,7 @@ test("svg --animate writes again into its own folder", () => inFolder((dir, writ
 
 test("export of a page or a file without a diagram is an error in every format", () => inFolder((dir, write) => {
   done("build", write("c.md", mdOf(GOOD)));
-  const page = write("none.html", changed(read(join(dir, "c.html")), without(0))), file = write("words.md", "# Only words\n");
+  const page = write("none.html", changed(read(join(dir, "c.html")), dataAsDeleteDiagramOfStudioLeavesIt(0))), file = write("words.md", "# Only words\n");
   for (const from of [page, file]) for (const args of [["svg"], ["png"], ["pdf"], ["pdf", "--single"], ["gif", "--animate", "500"]]) {
     const {status, out} = run("export", from, "--format", ...args, "-o", join(dir, "out"));
     assert.deepEqual([status, out], [1, `${from}: no diagram to export\n`], args.join(" "));
@@ -171,7 +167,7 @@ test("unpack names each diagram that the reader deleted, and a renamed one is no
   done("build", write("c.md", mdOf(GOOD, BOARDS, GOOD)));
   const html = read(join(dir, "c.html")), unpack = (name, change) => done("unpack", write(name, changed(html, change)), "-o", join(dir, `${name}.md`));
   const renamed = (data) => { data.prose[0] = data.prose[0].replace("Part 1", "New name"); };
-  const out = unpack("deleted.html", (data) => { without(1)(data); renamed(data); });
+  const out = unpack("deleted.html", (data) => { dataAsDeleteDiagramOfStudioLeavesIt(1)(data); renamed(data); });
   assert.match(out, /comments\ndeleted by the reader: "Part 2"\n$/);
   assert.match(unpack("two.html", (data) => { const [one, two] = data.diagrams; data.diagrams.splice(0, 2); data.prose.splice(0, 3, "# Title\n\nWords.\n\n## Part 3\n\n"); data.gone = [{n: 0, built: one.built}, {n: 1, built: two.built}]; }), /\ndeleted by the reader: "Part 1"\ndeleted by the reader: "Part 2"\n$/);
   assert.doesNotMatch(unpack("renamed.html", renamed), /deleted/);

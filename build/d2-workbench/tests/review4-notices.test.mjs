@@ -1,6 +1,3 @@
-// What a page says of the icons and the fonts that it carries, what a check says of the checks that did not run, and a save that fails: the last findings of the fourth review (2026-12-26).
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/review4-notices.test.mjs
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} from "node:fs";

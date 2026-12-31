@@ -1,6 +1,3 @@
-// What the fourth review found in the commands: options that a command does not take, one file for two outputs, what a failed run leaves, broken comments in export, and the range of a port.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/review4-commands.test.mjs
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync} from "node:fs";
@@ -36,6 +33,14 @@ test("a command refuses an option that it does not take, and writes nothing", {t
     const out = fails(dir, 2, command, ...args, ...more);
     assert.ok(out.includes(option) && out.includes(command) && !out.includes("usage:"), out);
   }
+}));
+
+test("an unknown flag, a flag without a value, and a file that cannot be read stop with code 2 in the words of the skill", () => inFolder((dir, write) => {
+  const file = write("c.md", mdOf(GOOD));
+  assert.match(fails(dir, 2, "build", file, "--artefact", "site"), /^unknown flag --artefact; valid flags of build: -o, --artifact, --help$/m);
+  assert.match(fails(dir, 2, "--port-of", "1"), /^unknown flag --port-of; valid flags: -o, --artifact, --check, --format, --animate, --single, --port, --help$/m);
+  assert.match(fails(dir, 2, "build", file, "-o"), /argument missing; --help shows/);
+  assert.match(fails(dir, 2, "check", join(dir, "absent.md")), /absent\.md: no such file/);
 }));
 
 test("-o cannot name a file that --artifact writes", () => inFolder((dir, write) => {

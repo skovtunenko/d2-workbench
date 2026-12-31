@@ -1,6 +1,3 @@
-// The commands `check` and `fmt`, and a .d2 file as input of `build`.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/check.test.mjs
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";

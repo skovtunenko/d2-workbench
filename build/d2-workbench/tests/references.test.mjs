@@ -1,7 +1,3 @@
-// What the references tell the agent, asked of the engine: each D2 snippet, the table of mistakes, the moving picture, and the links between the files.
-// A snippet that shows a mistake on purpose starts with ```d2 wrong: <words of the error>.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/references.test.mjs
 import assert from "node:assert/strict";
 import {existsSync, readdirSync, readFileSync} from "node:fs";
 import {dirname, join} from "node:path";

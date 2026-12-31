@@ -1,4 +1,4 @@
-skillflow 1.0 skill-version="2026.12.27.1" skillflow-version="2026.12.25.3"
+skillflow 1.0 skill-version="2026.12.30.1" skillflow-version="2026.12.25.3"
 
 context "Explains a material or a topic with D2 diagrams on one offline page, the studio. No command needs a network or a `d2` program: the skill holds its D2 engine." {
 	input material "any material (an article, a transcript, a codebase, a spec), or only a topic; optionally the language and the folder of the result"
