@@ -1,6 +1,3 @@
-// The checks of a diagram that compiles: the mistakes that D2 draws without a word. Each check has a text that passes and a text that fails.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/checks.test.mjs
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
@@ -51,7 +48,6 @@ test("a class that nobody declared is an error at its line, and a filter or an e
   ["classes: {\n  # a remark\n  a: {shape: circle}\n}\nx: {class: aa}", [noClass(5, "aa")]],
   ["classes: {}\nx: {class: aa}", [noClass(2, "aa")]],
   ["classes: {a}\nx: {class: a}\ny: {class: \"\"}\nz: {class: null}\n**: {\n  &class: a\n  style.opacity: 0.5\n}", []],
-  // a class of the base holds in its scenarios, layers, and steps; a class of one board holds there and in the steps after it
   ["classes: {a}\nx: X\nlayers: {l: {b: {class: a}}}\nscenarios: {\n  s: {classes.own.shape: circle; x.class: own}\n  t: {x.class: own}\n}", [noClass(6, "own")]],
   ["x: X {width: 90; height: 90}\nsteps: {\n  s: {classes.own.style.opacity: 0.5; x.class: own}\n  t: {x.class: own; x.style.bold: false}\n}", []],
   ["x: X {width: 90; height: 90}\nsteps: {\n  s: {x.class: own; x.style.opacity: 0.5}\n  t: {x.style.opacity: 1}\n}", [noClass(3, "own")]],
@@ -60,6 +56,10 @@ test("a class that nobody declared is an error at its line, and a filter or an e
   ["vars: {name: aa}\nclasses: {a}\nx: {class: ${name}}", [noClass(fallbackLineOfClassNameFromVariable, "aa")]],
 ]));
 
+test("a class of the base holds on every board, and a class of a board in the steps after it", cases([
+  ["classes: {a: {style.opacity: 0.5}}\nx: X\ny: Y\nlayers: {l: {b: {class: a}}}\nscenarios: {s: {x.class: a}}\nsteps: {1: {x.class: a}; 2: {y.class: a}}", []],
+  ["x: X\ny: Y\nz: Z\nsteps: {\n  1: {classes.own.style.opacity: 0.5; x.class: own}\n  2: {y.class: own}\n  3: {z.class: own}\n}\nlayers: {l: {b: {class: own}}}\nscenarios: {s: {x.class: own}}", [noClass(9, "own"), noClass(10, "own")]],
+]));
 test("a glob without a match and a style that the next line replaces are warnings", cases([
   ["a\na*.style.fill: red\na.style.stroke: blue", []],
   ["a\nzz*.style.fill: red", [], ['2 The selector "zz*" did not match any shapes']],
@@ -153,13 +153,13 @@ test("a board draws under any name and takes a new block", () => withD2(async (d
 }));
 
 test("a note finds its block on a board with signs in its name, also in the old form without quotes", () => {
+  const dotIsNoBoardNameBecauseOlderPagesDrewNone = ["layers.a.b.c", "layers.a", "b.c"];
   const boards = ["", "layers.a", 'layers."a (b)"', 'layers."a (b)".steps."it\'s"', 'layers."a.b"', 'layers."say \\"x\\""'];
   for (const [block, board, id] of [
     ["c", "", "c"], ["layers.a.c.d", "layers.a", "c.d"], ["layers.none.c", "", "layers.none.c"],
     ['layers."a (b)".c', boards[2], "c"], ['layers."a (b)".steps."it\'s".(c -> d)[0]', boards[3], "(c -> d)[0]"],
     ["layers.a (b).c", boards[2], "c"], ["layers.a (b).steps.it's.(c -> d)[0]", boards[3], "(c -> d)[0]"], ['layers.say "x".c', boards[5], "c"],
-    // no older page could draw the board "a.b": this is the block b.c on the board a
-    ["layers.a.b.c", "layers.a", "b.c"], ['layers."a.b".c', boards[4], "c"],
+    dotIsNoBoardNameBecauseOlderPagesDrewNone, ['layers."a.b".c', boards[4], "c"],
   ]) assert.deepEqual(whereIn(boards, block), {board, id}, block);
 });
 
@@ -199,7 +199,7 @@ test("the studio shows the findings as warnings, and opens a board under any nam
   let page;
   try {
     page = await open(pathToFileURL(file).href, dir, "globalThis.d2Studio && document.querySelector('#pic [data-block]')", "1440,900");
-    const {run} = page, until = (what) => run(`(async () => { for (let i = 0; i < 200 && !(${what}); i++) await new Promise((done) => setTimeout(done, 30)); return Boolean(${what}); })()`);
+    const {run, until} = page;
     assert.deepEqual((await run("d2Studio.doc.diagrams[0].problems.map((it) => [it.from[0], it.severity, it.message])")).map(([line, severity, message]) => [line, severity, message.split(/:| did/)[0]]),
       [[9, "warning", 'block "bb" is not declared'], [7, "warning", 'class "servce" is not declared'], [8, "warning", 'The selector "zz*"']]);
     assert.equal(await run('document.querySelector("#banner").hidden'), true, "the text draws");

@@ -1,19 +1,13 @@
-// The D2 text editor: its text logic in Node, then the pane in headless Chrome, with real key events through the DevTools protocol.
-// Run from the repository root, outside a sandbox that stops Chrome:
-//   node --test build/**/d2-workbench/tests/d2-pane.test.mjs
-// PANE_SHOT=<file.png> also keeps a picture of the pane with a real D2 text.
 import assert from "node:assert/strict";
-import {spawn} from "node:child_process";
-import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
 import {pathToFileURL} from "node:url";
-import {chrome, own, skip} from "./chrome-page.mjs";
-import {skillUrl} from "./skill-path.mjs";
+import {open, skip} from "./chrome-page.mjs";
+import {own, skillUrl} from "./skill-path.mjs";
 const {firstChange, hints, pairAt, sameWords, statementIcons, tokenize} = await import(skillUrl("assets/d2-pane.mjs"));
 
-// a token of more than one line gives one entry for each line, as the CodeMirror mode gave them
 const tokensByLine = (text) => tokenize(text).flatMap(({kind, from, to}) => text.slice(from, to).split("\n").filter(Boolean).map((part) => `${kind} ${part}`));
 
 test("names, arrows, labels, and words of the language", () => {
@@ -84,33 +78,34 @@ const PAGE = `<!doctype html><meta charset="utf-8"><style>
 * { box-sizing: border-box; } body { margin: 0; font: 13px/1.45 sans-serif; color: var(--ink); } button, select, textarea, input { font: inherit; color: inherit; } :focus-visible { outline: 2px solid red; }
 #host { width: 420px; height: 620px; } [hidden] { display: none !important; }</style><div id="host"></div><button id="after">after</button>
 ${part("pane", own("d2-pane.mjs"))}${part("core", vendor("core.min.js"))}${LANGS.map((it) => part(`lang-${it}`, vendor(`languages/${it}.min.js`))).join("")}
+<script>globalThis.errors = []; addEventListener("error", (event) => errors.push(event.message)); addEventListener("unhandledrejection", (event) => errors.push(String(event.reason?.stack ?? event.reason)));</script>
 <script type="module">
 const load = (id) => import(URL.createObjectURL(new Blob([document.getElementById(id).textContent], {type: "text/javascript"})));
 const {d2Editor, tokenize} = await load("pane");
 const {default: hljs} = await load("core");
 for (const it of ${JSON.stringify(LANGS)}) hljs.registerLanguage(it, (await load("lang-" + it)).default);
 const host = document.getElementById("host");
-/** A new pane; ¦ is the cursor, «…» the selection. */
+const CURSOR = "¦", SELECTION_START = "«", SELECTION_END = "»";
 globalThis.open = (marked, size = "", more = {}) => {
-  globalThis.pane.destroy?.(); // before the first pane the name is the script element's
+  const paneOrItsScriptElementBeforeFirstPane = globalThis.pane;
+  paneOrItsScriptElementBeforeFirstPane.destroy?.();
   host.replaceChildren(); host.hidden = false; host.style.cssText = size;
   globalThis.log = [];
   globalThis.pane = d2Editor(host, "", (text) => log.push(text), {hljs, undo: () => log.push("undo"), redo: () => log.push("redo"), ...more});
   pane.area.focus(); put(marked); log.length = 0;
 };
 globalThis.put = (marked) => {
-  const a = marked.search(/[¦«]/), bare = marked.replace(/[¦«]/, ""), b = bare.indexOf("»"), text = b < 0 ? bare : bare.replace("»", "");
+  const a = marked.search(/[¦«]/), bare = marked.replace(/[¦«]/, ""), b = bare.indexOf(SELECTION_END), text = b < 0 ? bare : bare.replace(SELECTION_END, "");
   pane.replace(text); if (a >= 0) pane.area.setSelectionRange(a, b < 0 ? a : b); document.dispatchEvent(new Event("selectionchange"));
 };
-globalThis.shown = () => { const {value, selectionStart: a, selectionEnd: b} = pane.area; return a === b ? value.slice(0, a) + "¦" + value.slice(a) : value.slice(0, a) + "«" + value.slice(a, b) + "»" + value.slice(b); };
+globalThis.shown = () => { const {value, selectionStart: a, selectionEnd: b} = pane.area; return a === b ? value.slice(0, a) + CURSOR + value.slice(a) : value.slice(0, a) + SELECTION_START + value.slice(a, b) + SELECTION_END + value.slice(b); };
 globalThis.drawnText = () => [...pane.body.children].map((it) => it.textContent).join("\\n");
 globalThis.same = () => drawnText() === pane.area.value;
 globalThis.marked = (cls) => [...pane.body.querySelectorAll("." + cls)].map((it) => it.textContent);
 globalThis.colored = (line) => [...pane.body.children[line].querySelectorAll("span")].map((it) => it.className + " " + it.textContent);
 globalThis.said = () => host.querySelector(".d2e-say").innerText;
 globalThis.listed = () => [...host.querySelectorAll(".d2e-list:not([hidden]) li")].map((it) => (it.ariaSelected === "true" ? ">" : "") + it.textContent);
-/** How far apart the layer and the textarea have a character, across: the browser's own hit test finds its middle to a tenth of a px. */
-globalThis.apart = (offset) => {
+globalThis.pxAcrossBetweenLayerAndTextarea = (offset) => {
   let left = offset, row;
   for (row of pane.body.children) { if (left < row.textContent.length) break; left -= row.textContent.length + 1; }
   const texts = document.createTreeWalker(row, NodeFilter.SHOW_TEXT), range = document.createRange();
@@ -118,11 +113,11 @@ globalThis.apart = (offset) => {
   range.setStart(node, left); range.setEnd(node, left + 1);
   const box = range.getBoundingClientRect(), y = box.top + box.height / 2, hit = (x, y) => document.caretPositionFromPoint(x, y);
   if (hit(box.left + 1, y)?.offsetNode !== pane.area) return "the textarea is not under the point";
-  let x = box.left - 3; while (x < box.right + 3 && hit(x, y).offset <= offset) x += .1; // from its middle on, the cursor goes after the character
-  return Math.abs(x - (box.left + box.width / 2));
+  const tenthOfPx = .1, cursorGoesBeforeCharacter = (x) => hit(x, y).offset <= offset;
+  let middleInTextarea = box.left - 3; while (middleInTextarea < box.right + 3 && cursorGoesBeforeCharacter(middleInTextarea)) middleInTextarea += tenthOfPx;
+  return Math.abs(middleInTextarea - (box.left + box.width / 2));
 };
-/** The pixels that differ strongly between two pictures, and the dark pixels of the first. */
-globalThis.unlike = async (...pictures) => {
+globalThis.stronglyDifferentAndDarkPixels = async (...pictures) => {
   const [a, b] = await Promise.all(pictures.map(async (data) => { const image = await createImageBitmap(await (await fetch("data:image/png;base64," + data)).blob()), pen = new OffscreenCanvas(image.width, image.height).getContext("2d"); pen.drawImage(image, 0, 0); return pen.getImageData(0, 0, image.width, image.height).data; }));
   let bad = 0, ink = 0; for (let i = 0; i < a.length; i += 4) { if (Math.abs(a[i] - b[i]) > 128) bad++; if (a[i] < 128) ink++; }
   return [bad, ink];
@@ -134,25 +129,13 @@ globalThis.ready = true;
 const LONG = "users: 1000 запросов приходят одновременно и читают один и тот же ключ {style.multiple: true}\n\tcache -> db: ключ истёк, идут все <1000> & ещё немного \"слов в кавычках\" для переноса строки # и примечание note\n";
 const [, , DEMO] = readFileSync(new URL("cache-stampede.md", import.meta.url), "utf8").split("```d2\n").map((it) => it.split("```")[0]).slice(1);
 
-test("the pane in headless Chrome", {skip}, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "d2-pane-test-")), page = join(dir, "pane.html"), profile = join(dir, "profile");
+test("the pane in headless Chrome", {timeout: 90_000, skip}, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "d2-pane-test-")), page = join(dir, "pane.html");
   writeFileSync(page, PAGE);
-  const browser = spawn(chrome, ["--headless=new", "--disable-gpu", "--disable-extensions", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=900,800", pathToFileURL(page).href], {stdio: "ignore"}), gone = new Promise((done) => browser.once("exit", done).once("error", done));
-  let socket;
+  let view;
   try {
-    const file = join(profile, "DevToolsActivePort"), wait = (ms) => new Promise((done) => setTimeout(done, ms));
-    for (let i = 0; i < 200 && !existsSync(file) && browser.exitCode === null; i++) await wait(50);
-    assert.ok(existsSync(file), "Chrome is on this machine and did not start");
-    const port = readFileSync(file, "utf8").split("\n")[0];
-    let target;
-    for (let i = 0; i < 100 && !target; i++) { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((it) => it.type === "page"); if (!target) await wait(50); }
-    socket = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; });
-    const waiting = new Map(), errors = [];
-    let count = 0;
-    socket.onmessage = ({data}) => { const it = JSON.parse(data); if (it.method === "Runtime.exceptionThrown") errors.push(it.params.exceptionDetails.exception?.description ?? it.params.exceptionDetails.text); if (it.id) { waiting.get(it.id)(it); waiting.delete(it.id); } };
-    const send = (method, params = {}) => new Promise((done, fail) => { const id = ++count; waiting.set(id, ({result, error}) => (error ? fail(new Error(`${method}: ${error.message}`)) : done(result))); socket.send(JSON.stringify({id, method, params})); });
-    const run = async (expression) => { const {result, exceptionDetails: bad} = await send("Runtime.evaluate", {expression, awaitPromise: true, returnByValue: true}); if (bad) throw new Error(bad.exception?.description ?? bad.text); return result.value; };
+    view = await open(pathToFileURL(page).href, dir, "globalThis.ready || errors.length", "900,800");
+    const {run, send, passes} = view;
     const CODES = {Enter: 13, Tab: 9, Escape: 27, Backspace: 8, F8: 119, ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37}, TEXTS = {Enter: "\r"}, MODS = {alt: 1, ctrl: 2, meta: 4, shift: 8}, mod = process.platform === "darwin" ? "meta" : "ctrl";
     const press = async (name) => {
       const names = name.length > 1 ? name.split("+") : [name], key = names.pop(), modifiers = names.reduce((sum, it) => sum | MODS[it === "mod" ? mod : it], 0), text = modifiers & 7 ? undefined : TEXTS[key] ?? (key.length === 1 ? key : undefined);
@@ -161,10 +144,8 @@ test("the pane in headless Chrome", {skip}, async (t) => {
       await send("Input.dispatchKeyEvent", {...event, type: "keyUp"});
     };
     const keys = async (marked, ...names) => { await run(`open(${JSON.stringify(marked)})`); for (const name of names) await press(name); assert.equal(await run("same()"), true, `the layer has the text after ${names.join(" ")}`); return run("shown()"); };
-    await send("Runtime.enable");
     await send("Emulation.setDeviceMetricsOverride", {width: 1000, height: 1000, deviceScaleFactor: 1, mobile: false});
-    for (let i = 0; i < 200 && !(await run("globalThis.ready")); i++) await wait(50);
-    assert.deepEqual(errors, []);
+    assert.deepEqual(await run("errors"), []);
 
     await t.test("the five methods", async () => {
       assert.deepEqual(await run(`open("a -> b¦"); pane.append("c"); [shown(), log, same()]`), ["a -> b¦\nc\n", ["a -> b\nc\n"], true], "a line of its own, the cursor stays, change runs");
@@ -190,7 +171,6 @@ test("the pane in headless Chrome", {skip}, async (t) => {
       const mouse = async (type, {x, y}) => send("Input.dispatchMouseEvent", {type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1});
       const place = (what) => run(`(({left, top, width, height}) => ({x: left + width / 2, y: top + height / 2, height}))(host.querySelector("${what}").getBoundingClientRect())`);
       const inStrip = async (share) => { const {x, y, height} = await place(".d2e-ruler"); return {x, y: y + (share - .5) * height}; };
-      const frame = () => run("new Promise((done) => requestAnimationFrame(() => setTimeout(done)))");
       await run(`open(Array.from({length: 200}, (_, n) => "a" + n).join("\\n") + "¦"); pane.problems([{from: [150, 0], to: [150, 4], message: "second"}, {from: [50, 0], to: [50, 3], message: "first", severity: "warning"}])`);
       assert.deepEqual(await run(`[...host.querySelectorAll(".d2e-ruler i")].map((it) => [it.className, it.title, Math.round(parseFloat(it.style.top))])`), [["error", "second", 75], ["warning", "first", 25]]);
       const mark = await place(".d2e-ruler i.warning"); await mouse("mousePressed", mark); await mouse("mouseReleased", mark);
@@ -199,7 +179,7 @@ test("the pane in headless Chrome", {skip}, async (t) => {
       await mouse("mousePressed", await inStrip(.4)); assert.ok(Math.abs(await middle() - .4) < .02);
       await mouse("mouseMoved", await inStrip(.6)); assert.ok(Math.abs(await middle() - .6) < .02);
       await mouse("mouseReleased", await inStrip(.6)); await mouse("mouseMoved", await inStrip(.2)); assert.ok(Math.abs(await middle() - .6) < .02, "after the release the text stays");
-      await frame();
+      await passes(0);
       assert.ok(Math.abs((await run(`(({top, height}) => (parseFloat(top) + parseFloat(height) / 2) / 100)(host.querySelector(".d2e-ruler b").style)`)) - .6) < .02);
       assert.equal(await run(`open("a -> b"); host.querySelector(".d2e-ruler b").hidden`), true, "a text that fits has no part in view");
     });
@@ -213,7 +193,7 @@ test("the pane in headless Chrome", {skip}, async (t) => {
     await t.test("the icons stand beside the numbers and are no part of the text", async () => {
       const icons = `[...pane.body.children].map((row) => row.querySelector(".d2e-icon")?.dataset.icon ?? "")`;
       await run(`open("a -> b\\n\\nc: {shape: circle}¦", "", {icon: (name) => '<svg data-name="' + name + '"></svg>'})`);
-      assert.deepEqual(await run(`[${icons}, same(), apart(1) < 1, apart(12) < 1]`), [["arrow", "", "circle"], true, true, true]);
+      assert.deepEqual(await run(`[${icons}, same(), pxAcrossBetweenLayerAndTextarea(1) < 1, pxAcrossBetweenLayerAndTextarea(12) < 1]`), [["arrow", "", "circle"], true, true, true]);
       await run(`pane.replace("a\\n\\nc: {shape: cloud}")`);
       assert.deepEqual(await run(icons), ["block", "", "cloud"], "a new shape changes the icon");
     });
@@ -270,9 +250,8 @@ test("the pane in headless Chrome", {skip}, async (t) => {
         for (let i = 0; i < 200; i++) {
           const {area} = pane, a = next(area.value.length + 1), b = Math.min(area.value.length, a + next(12)); area.setRangeText(BITS[next(BITS.length)], a, b, "end"); area.dispatchEvent(new Event("input", {bubbles: true}));
           if (i % 9 === 0) pane.problems([{from: [next(20), 0], to: [next(30), 5], message: "x"}]);
-          // the lines drawn step by step are the lines that a new pane draws at once
           if (!same()) return [i, drawnText(), area.value];
-          if (i % 20 === 0) { pane.problems([]); area.setSelectionRange(0, 0); document.dispatchEvent(new Event("selectionchange")); const plain = () => pane.body.innerHTML.replace(/ data-n="\\d+"/g, ""), now = plain(), text = area.value, kept = pane; open(text.replace(/[¦«»]/g, "")); pane.area.setSelectionRange(0, 0); document.dispatchEvent(new Event("selectionchange")); if (plain() !== now) return [i, "colors", now, plain()]; }
+          if (i % 20 === 0) { pane.problems([]); area.setSelectionRange(0, 0); document.dispatchEvent(new Event("selectionchange")); const plain = () => pane.body.innerHTML.replace(/ data-n="\\d+"/g, ""), drawnStepByStep = plain(), text = area.value, kept = pane; open(text.replace(/[¦«»]/g, "")); pane.area.setSelectionRange(0, 0); document.dispatchEvent(new Event("selectionchange")); const drawnAtOnceByNewPane = plain(); if (drawnAtOnceByNewPane !== drawnStepByStep) return [i, "colors", drawnStepByStep, drawnAtOnceByNewPane]; }
         }
       })()`);
       assert.equal(wrong, undefined);
@@ -281,12 +260,12 @@ test("the pane in headless Chrome", {skip}, async (t) => {
       let worst = 0;
       for (const zoom of [.8, .9, 1, 1.1, 1.25, 1.5]) for (const width of [320, 420]) {
         const places = await run(`(() => { document.documentElement.style.zoom = ${zoom}; open(${JSON.stringify(LONG.repeat(60))}, "width: ${width}px"); pane.area.scrollTop = 1e6; pane.lineBox(0);
-          const all = pane.area.value, ends = [all.length - 3, all.lastIndexOf("ещё"), all.lastIndexOf("multiple"), all.lastIndexOf("cache") + 1]; return {heights: [pane.area.scrollHeight, pane.body.parentNode.scrollHeight], ends: ends.map(apart)}; })()`);
+          const all = pane.area.value, ends = [all.length - 3, all.lastIndexOf("ещё"), all.lastIndexOf("multiple"), all.lastIndexOf("cache") + 1]; return {heights: [pane.area.scrollHeight, pane.body.parentNode.scrollHeight], ends: ends.map(pxAcrossBetweenLayerAndTextarea)}; })()`);
         assert.ok(Math.abs(places.heights[0] - places.heights[1]) <= 1, `zoom ${zoom}, width ${width}: heights ${places.heights}`);
         for (const it of places.ends) { assert.ok(it < 1, `zoom ${zoom}, width ${width}: ${it}`); worst = Math.max(worst, it); }
         const pictures = [];
         for (const look of ["plain", "plain field"]) { await run(`document.body.className = "${look}"; new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))`); pictures.push((await send("Page.captureScreenshot", {clip: {x: 45 * zoom, y: 0, width: (width - 50) * zoom, height: 600 * zoom, scale: 1}})).data); }
-        const [bad, ink] = await run(`document.body.className = ""; unlike(...${JSON.stringify(pictures)})`);
+        const [bad, ink] = await run(`document.body.className = ""; stronglyDifferentAndDarkPixels(...${JSON.stringify(pictures)})`);
         assert.ok(ink > 5000 && !bad, `zoom ${zoom}, width ${width}: ${bad} of ${ink} pixels differ`);
       }
       await run(`document.documentElement.style.zoom = ""`);
@@ -312,7 +291,7 @@ test("the pane in headless Chrome", {skip}, async (t) => {
     });
     await t.test("one key draws one line again, and only the lines in view have a number", async () => {
       const drawn = (keys) => run(`(async () => { const seen = new Set(), eye = new MutationObserver((all) => all.forEach((it) => seen.add(it.target))); eye.observe(pane.body, {childList: true, subtree: true}); ${keys}; await 0; eye.disconnect(); seen.delete(pane.body); return seen.size; })()`);
-      const numbers = () => run(`(async () => { await new Promise((done) => requestAnimationFrame(() => setTimeout(done))); const box = pane.area.getBoundingClientRect(), rows = [...pane.body.children], shown = rows.filter((it) => it.getBoundingClientRect().bottom > box.top + 1 && it.getBoundingClientRect().top < box.bottom - 1);
+      const numbers = () => run(`(async () => { await passes(0); const box = pane.area.getBoundingClientRect(), rows = [...pane.body.children], shown = rows.filter((it) => it.getBoundingClientRect().bottom > box.top + 1 && it.getBoundingClientRect().top < box.bottom - 1);
         return [shown.length > 9, shown.every((it) => getComputedStyle(it, "::before").content === '"' + (rows.indexOf(it) + 1) + '"'), rows.filter((it) => it.dataset.n).length < 200]; })()`);
       await run(`open(Array.from({length: 2000}, (_, n) => "a" + n + " -> b" + n + ": go").join("\\n") + "¦")`);
       assert.deepEqual(await numbers(), [true, true, true]);
@@ -324,11 +303,11 @@ test("the pane in headless Chrome", {skip}, async (t) => {
       assert.deepEqual(await numbers(), [true, true, true], "after a scroll");
     });
     await t.test("replace keeps the place of the scroll", async () => {
-      assert.deepEqual(await run(`(async () => { open("¦" + ${JSON.stringify(LONG.repeat(60))}); document.getElementById("after").focus(); pane.area.scrollTop = 900; await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+      assert.deepEqual(await run(`(async () => { open("¦" + ${JSON.stringify(LONG.repeat(60))}); document.getElementById("after").focus(); pane.area.scrollTop = 900; await passes(0);
         pane.replace(pane.area.value + "end"); return [pane.area.scrollTop, pane.body.parentNode.scrollTop]; })()`), [900, 900]);
     });
     await t.test("a closed list leaves no name of an option on the textarea", async () => {
-      for (const key of ["Escape", "Tab", "ctrl+["]) { await keys("a.shape: ¦", "h"); assert.ok(await run(`pane.area.hasAttribute("aria-activedescendant")`)); await press(key); assert.deepEqual(await run(`new Promise((done) => setTimeout(() => done([pane.suggesting, pane.area.hasAttribute("aria-activedescendant")]), 20))`), [false, false], key); }
+      for (const key of ["Escape", "Tab", "ctrl+["]) { await keys("a.shape: ¦", "h"); assert.ok(await run(`pane.area.hasAttribute("aria-activedescendant")`)); await press(key); assert.deepEqual(await run(`passes(20).then(() => [pane.suggesting, pane.area.hasAttribute("aria-activedescendant")])`), [false, false], key); }
     });
     await t.test("U+0000 does not come in", async () => {
       assert.deepEqual(await run(`open(""); pane.replace("a\\0b -> c"); pane.select([0, 5], [0, 7]); [shown(), log, same()]`), ["ab ->« c»", ["ab -> c"], true]);
@@ -341,15 +320,15 @@ test("the pane in headless Chrome", {skip}, async (t) => {
       const left = await count("document");
       await run(`for (let n = 0; n < 5; n++) { open("a"); pane.destroy(); }`);
       assert.equal(await count("document"), left, "the document keeps none");
-      const numberWrittenAgain = await run(`(async () => { const row = gone[1].querySelector(".d2e-line"); delete row.dataset.n; host.append(gone[1]); await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))); return row.dataset.n ?? null; })()`);
+      const numberWrittenAgain = await run(`(async () => { const row = gone[1].querySelector(".d2e-line"); delete row.dataset.n; host.append(gone[1]); await passes(0); return row.dataset.n ?? null; })()`);
       assert.equal(numberWrittenAgain, null);
     });
     await t.test("the time of one key", async (t) => {
       for (const lines of [200, 2000, 10000]) {
         const {script, frame} = await run(`(async () => {
-          open(Array.from({length: ${lines}}, (_, n) => (n % 5 ? "  node" + n + ".child: Label " + n + " {style.stroke-width: 4}" : "a" + n + " -> b" + n + ": go")).join("\\n")); const {area} = pane, own = [], all = [], frame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
-          const middle = area.value.indexOf("\\n", area.value.length / 2); area.setSelectionRange(middle, middle); await frame();
-          for (let i = 0; i < 25; i++) { await frame(); const start = performance.now(); document.execCommand("insertText", false, i % 5 ? "x" : "\\n"); own.push(performance.now() - start); area.scrollHeight; pane.body.offsetHeight; all.push(performance.now() - start); }
+          open(Array.from({length: ${lines}}, (_, n) => (n % 5 ? "  node" + n + ".child: Label " + n + " {style.stroke-width: 4}" : "a" + n + " -> b" + n + ": go")).join("\\n")); const {area} = pane, own = [], all = [];
+          const middle = area.value.indexOf("\\n", area.value.length / 2); area.setSelectionRange(middle, middle); await passes(0);
+          for (let i = 0; i < 25; i++) { await passes(0); const start = performance.now(); document.execCommand("insertText", false, i % 5 ? "x" : "\\n"); own.push(performance.now() - start); area.scrollHeight; pane.body.offsetHeight; all.push(performance.now() - start); }
           const mid = (list) => list.sort((a, b) => a - b)[12]; return {script: mid(own), frame: mid(all)};
         })()`);
         if (lines === 2000) assert.ok(frame < 50, `${frame.toFixed(1)} ms for one key at 2,000 lines`);
@@ -361,11 +340,9 @@ test("the pane in headless Chrome", {skip}, async (t) => {
       const {data} = await send("Page.captureScreenshot", {clip: {x: 0, y: 0, width: 440, height: 640, scale: 2}});
       writeFileSync(process.env.PANE_SHOT, Buffer.from(data, "base64"));
     }
-    assert.deepEqual(errors, []);
+    assert.deepEqual(await run("errors"), []);
   } finally {
-    socket?.close();
-    browser.kill("SIGKILL");
-    await gone;
+    await view?.close();
     rmSync(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
   }
 });

@@ -1,6 +1,3 @@
-// What the page and the scripts share, without a browser: the defects that the third review found on 2026-12-25, and two checks for a slip in an id.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/review3-lib.test.mjs
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {skillUrl} from "./skill-path.mjs";
@@ -68,10 +65,11 @@ test("an arrow of a glob has a number of its own beside its twins", () => withD2
   assert.deepEqual((await renameAndDeleteEachSureArrow(d2, "a\nb\na* -> b: glob\na -> b: 1\na1\na1 -> b: 2\n(a1 -> b)[0]: null\n")).names, ["(a -> b)[0]", "(a -> b)[1]", "(a1 -> b)[1]"]);
   assert.deepEqual((await renameAndDeleteEachSureArrow(d2, "a\nb\nb <- a*: glob\na -> b: 1\nb <- a: 2\n(a -> b)[1]: null\n")).names, ["(b <- a)[0]", "(b <- a)[2]"]);
   assert.deepEqual((await renameAndDeleteEachSureArrow(d2, `${TWINS}a* -> b: glob\nscenarios: {\n  s: {\n    (a -> b)[0]: null\n    a -> b: 3\n  }\n}\n`, "scenarios.s")).names, ["(a -> b)[1]", "(a -> b)[2]", "(a -> b)[3]"]);
-  // one star stays on its level
-  assert.deepEqual((await renameAndDeleteEachSureArrow(d2, "b\nx: {\n  a\n  a -> _.b: 1\n  a -> _.b: 2\n}\n* -> b: glob\n(x.a -> b)[0]: null\n")).names.length, 2);
-  // two stars give no arrow to a container, and the names of its own arrows stay right or say that they are unsure
-  await renameAndDeleteEachSureArrow(d2, "a\nb: {c}\nb -> a: 1\n** -> a: glob\nb -> a: 2\n(b -> a)[0]: null\n");
+  assert.deepEqual((await renameAndDeleteEachSureArrow(d2, "b\nx: {\n  a\n  a -> _.b: 1\n  a -> _.b: 2\n}\n* -> b: glob\n(x.a -> b)[0]: null\n")).names, ["(x.a -> b)[1]", "(x -> b)[0]"], "one star stays on its level");
+  const unsure = null, {names: [ofBlockInside, ofContainer, ...others]} = await renameAndDeleteEachSureArrow(d2, "a\nb: {c}\nb -> a: 1\n** -> a: glob\nb -> a: 2\n(b -> a)[0]: null\n");
+  assert.deepEqual([ofBlockInside, others], ["(b.c -> a)[0]", []], "two stars give no arrow to the container b");
+  assert.ok([unsure, "(b -> a)[1]"].includes(ofContainer), `the name of the container's own arrow is right or unsure: ${ofContainer}`);
+  assert.deepEqual((await renameAndDeleteEachSureArrow(d2, "a\nb: {c}\nb.c -> a: 1\n** -> a: glob\n(b.c -> a)[0]: null\n")).names, ["(b.c -> a)[1]"], "two stars reach a block in a container");
 }));
 test("an arrow whose number the text does not tell says so, but only when a line deletes an arrow", () => withD2(async (d2) => {
   const text = "vars: {part: {a -> b: v; a -> b: w}}\na\nb\na -> b: 1\n...${part}\n", {names} = await renameAndDeleteEachSureArrow(d2, `${text}(a -> b)[0]: null\n`);
@@ -167,6 +165,7 @@ test("an arrow on a board in capitals has its number", () => withD2(async (d2) =
   assert.deepEqual((await renameAndDeleteEachSureArrow(d2, `LAYERS: {\n  l: {\n${TWINS}(a -> b)[0]: null\n  }\n}\n`, "layers.l")).names, ["(a -> b)[1]"]);
 }));
 
+const quotedDotIsNoPath = "\"a.b\": A\na.b: B\na: C\nx: X\na -> x: 1\na -> x: 2", labelOfVariableIsUnknown = "vars: {n: 1; n: 2}\nx: X\nx: ${n}";
 test("one id with two labels is a warning at the second line", cases([
   ["db: Database\nx\ndb: Postgres", [], [twice(3, "db", "Database", "Postgres")]],
   ["core: {\n  db: Database\n}\nCore.db: Postgres {shape: cylinder}", [], [twice(4, "Core.db", "Database", "Postgres")]],
@@ -176,8 +175,8 @@ test("one id with two labels is a warning at the second line", cases([
   ["db: Database\nlayers: {l: {db: Postgres}}\nscenarios: {s: {db: MySQL}}\nsteps: {1: {db: Kafka!!!}; 2: {db: Database}}", []],
   ["db: Database\ndb: null\ndb: Postgres", []],
   ["core: {db: Database}\ncore: null\ncore; core.db: Postgres", []],
-  // an id with a dot is no path, and a label of a variable is not known here
-  ["vars: {n: 1; n: 2}\n\"a.b\": A\na.b: B\na: C\nx: X\nx: ${n}\na -> x: 1\na -> x: 2", []],
+  [quotedDotIsNoPath, []],
+  [labelOfVariableIsUnknown, []],
 ]));
 
 const slip = (line, id, word) => `${line} \`${id}\` looks like the keyword \`${word}\`: correct it, or quote the id when it is a block`;

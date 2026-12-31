@@ -47,6 +47,12 @@ class Usage extends Error {}
 const TEXT = "a Markdown file (.md) or a D2 file (.d2)", PAGE = "a page that build wrote (.html)";
 const TAKES = {build: TEXT, check: TEXT, fmt: TEXT, export: `${TEXT}, or ${PAGE}`, look: PAGE, serve: "a Markdown file (.md)", unpack: PAGE};
 const OPTIONS = {build: ["out", "artifact"], check: [], fmt: ["check"], look: ["out"], export: ["format", "out", "animate", "single"], serve: ["port"], unpack: ["out"], icons: []};
+const flagOf = (option) => option === "out" ? "-o" : `--${option}`;
+const flagsOf = (name) => [...(OPTIONS[name] ?? new Set(Object.values(OPTIONS).flat())), "help"].map(flagOf).join(", ");
+function wrongCommandLine(error, argv) {
+  const command = argv.find((it) => Object.hasOwn(OPTIONS, it)), flag = error.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" && /'([^']+)'/.exec(error.message)?.[1];
+  return new Usage(flag ? `unknown flag ${flag}; valid flags${command ? ` of ${command}` : ""}: ${flagsOf(command)}` : `${error.message.split("\n")[0]}; --help shows what each option takes`);
+}
 
 function conceptOf(file, command) {
   if (!/\.(md|d2)$/.test(file)) throw new Usage(`${file}: ${command} takes ${TAKES[command]}`);
@@ -216,19 +222,22 @@ const commands = {
 };
 
 async function main(argv) {
-  const {values: {help, ...options}, positionals: [name, file, ...rest]} = parseArgs({args: argv, allowPositionals: true, options: {out: {type: "string", short: "o"}, port: {type: "string"}, artifact: {type: "string"}, format: {type: "string"}, animate: {type: "string"}, single: {type: "boolean"}, check: {type: "boolean"}, help: {type: "boolean", short: "h"}}});
+  const {values: {help, ...options}, positionals: [name, file, ...rest]} = (() => {
+    try { return parseArgs({args: argv, allowPositionals: true, options: {out: {type: "string", short: "o"}, port: {type: "string"}, artifact: {type: "string"}, format: {type: "string"}, animate: {type: "string"}, single: {type: "boolean"}, check: {type: "boolean"}, help: {type: "boolean", short: "h"}}}); } catch (error) { throw wrongCommandLine(error, argv); }
+  })();
   if (help) { console.log(USAGE); return 0; }
   if (!Object.hasOwn(commands, name ?? "") || !file || rest.length) throw new Usage(USAGE);
   const odd = Object.keys(options).find((it) => !OPTIONS[name].includes(it));
-  if (odd) throw new Usage(`${name} does not take ${odd === "out" ? "-o" : `--${odd}`}; --help lists the options of each command`);
+  if (odd) throw new Usage(`${name} does not take ${flagOf(odd)}; valid flags: ${flagsOf(name)}`);
   if (name === "icons") return commands.icons(file) ?? 0;
   if (!existsSync(file)) throw new Usage(`${file}: no such file`);
   if (statSync(file).isDirectory()) throw new Usage(`${file} is a folder; ${name} takes ${TAKES[name]}`);
+  try { accessSync(file, constants.R_OK); } catch (error) { throw new Usage(`cannot read ${file}: ${error.message}`); }
   return (await commands[name](file, options)) ?? 0;
 }
 
 main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (error) => {
-  const usage = error instanceof Usage || error.code?.startsWith("ERR_PARSE_ARGS");
+  const usage = error instanceof Usage;
   console.error(usage || error instanceof ConceptError || error.code ? error.message : error.stack);
   process.exitCode = usage ? 2 : 1;
 });

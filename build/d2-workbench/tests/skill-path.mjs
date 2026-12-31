@@ -11,3 +11,5 @@ export const ROOT = BUILD.slice(0, at);
 export const SKILL = path.join(ROOT, "skills", BUILD.slice(at + `${path.sep}build${path.sep}`.length));
 if (at < 0 || !fs.existsSync(path.join(SKILL, "SKILL.md"))) throw new Error(`no d2-workbench skill folder at ${SKILL}: the tests expect build/<path>/tests next to skills/<path>`);
 export const skillUrl = (file) => pathToFileURL(path.join(SKILL, file)).href;
+export const fileOf = (file) => new URL(skillUrl(`${file.startsWith("vendor/") ? "scripts/_" : "assets/"}${file}`));
+export const own = (file) => fs.readFileSync(fileOf(file), "utf8");

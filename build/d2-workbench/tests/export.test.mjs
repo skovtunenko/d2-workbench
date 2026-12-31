@@ -1,6 +1,3 @@
-// The command `export`: SVG from the engine alone; PNG, PDF, and GIF from headless Chrome.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/export.test.mjs
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
@@ -52,9 +49,9 @@ test("svg --animate: a link to a board stops the round and shows that board", {t
   done("export", write("one.d2", `${HEAD}a: Alpha {link: layers.inner}\nlayers: {\n  inner: {\n    c: Gamma {link: _}\n  }\n}\n`), "--format", "svg", "--animate", "100");
   const page = await open(pathToFileURL(join(dir, "one-svg", "1.svg")).href, dir, 'document.querySelector("svg")');
   try {
-    // a machine that asks for less motion stands still, and there nothing proves that the click stopped the round
-    await page.send("Emulation.setEmulatedMedia", {features: [{name: "prefers-reduced-motion", value: "no-preference"}]});
-    const seen = (before) => page.run(`(async () => { ${before}; const seen = new Set(); for (let i = 0; i < 10; i++) { await new Promise((done) => setTimeout(done, 50)); seen.add([...document.querySelectorAll("[id^=d2-frame]")].filter((it) => getComputedStyle(it).opacity === "1").map((it) => /Alpha|Gamma/.exec(it.textContent)[0]).join()); } return [...seen].sort(); })()`);
+    const roundThatOnlyTheClickCanStop = {features: [{name: "prefers-reduced-motion", value: "no-preference"}]};
+    await page.send("Emulation.setEmulatedMedia", roundThatOnlyTheClickCanStop);
+    const seen = (before) => page.run(`(async () => { ${before}; const seen = new Set(); for (let i = 0; i < 10; i++) { for (const round of document.getAnimations()) round.currentTime += 50; seen.add([...document.querySelectorAll("[id^=d2-frame]")].filter((it) => getComputedStyle(it).opacity === "1").map((it) => /Alpha|Gamma/.exec(it.textContent)[0]).join()); } return [...seen].sort(); })()`);
     const click = (label) => seen(`[...document.querySelectorAll("a")].find((it) => it.textContent.includes("${label}")).dispatchEvent(new MouseEvent("click", {bubbles: true, cancelable: true}))`);
     assert.deepEqual([await seen(""), await click("Alpha"), await click("Gamma")], [["Alpha", "Gamma"], ["Gamma"], ["Alpha"]]);
   } finally { await page.close(); }

@@ -1,17 +1,12 @@
-// The text logic of the Markdown editor, then the studio in headless Chrome. Four pages of one name open one after the other in one browser, so they share its storage.
-// Each page gets a probe that drives it through globalThis.d2Studio and sends what it saw.
-// Run from the repository root; a sandbox that stops Chrome skips all but the text logic:
-//   node --test build/**/d2-workbench/tests/studio.test.mjs
 import assert from "node:assert/strict";
-import {spawn} from "node:child_process";
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {createServer} from "node:http";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
 import {pathToFileURL} from "node:url";
-import {chrome, open, own, skip} from "./chrome-page.mjs";
-import {skillUrl} from "./skill-path.mjs";
+import {open, skip} from "./chrome-page.mjs";
+import {own, skillUrl} from "./skill-path.mjs";
 const {Marked} = await import(skillUrl("scripts/_vendor/marked/marked.esm.js"));
 const {BLANK, settingsBlock, settingsOf} = await import(skillUrl("assets/page-lib.js"));
 const {parseConcept} = await import(skillUrl("scripts/lib/concept.mjs"));
@@ -28,26 +23,23 @@ const READER_EDITS = `out.keptAtOpen = slots().length;
   out.other = it.source;
   await text("orders\\nordres -> orders\\n");
   out.strict = {marks: [...it.host.querySelectorAll(".d2e-warning")].map((mark) => mark.textContent), drawn: s.ui.places.has("ordres"), error: !document.getElementById("banner").hidden, source: it.source};
-  // the notice of that block on the sheet, and its way out: a line of its own
   out.loose = [!document.getElementById("loose").hidden, s.ui.loose.map((one) => one.id), document.querySelectorAll("#pic .loose").length];
   document.getElementById("loose-keep").click();
-  for (let i = 0; i < 100 && s.ui.loose.length; i++) await wait(50);
+  for (let i = 0; i < 100 && s.ui.loose.length; i++) await passes(50);
   out.kept = [it.source, document.getElementById("loose").hidden];
-  // a block from the card, then its shape from the menu: one notation, so the second shape takes the place of the first
   await text("a\\n");
   document.getElementById("add-block").click();
   document.getElementById("maker-name").value = "sadf";
   document.querySelector('#maker-shapes [value="page"]').click();
   document.getElementById("maker").requestSubmit();
-  for (let i = 0; i < 100 && !s.ui.places.has("sadf"); i++) await wait(50);
+  for (let i = 0; i < 100 && !s.ui.places.has("sadf"); i++) await passes(50);
   out.made = it.source;
   await s.put("sadf.shape", "circle");
   out.notation = it.source;
   out.history = [document.getElementById("open-history").disabled, document.getElementById("history-count").textContent !== ""];
-  // the selected id is marked in the text as a whole word only
   await text("b\\ndb\\nb -> db\\n");
   s.select("b");
-  await wait(300);
+  await passes(300);
   out.words = [...it.host.querySelectorAll(".d2e-match")].map((mark) => mark.textContent);
   await text("a.label: Foo {\\n  near: top-center\\n}\\n");
   out.map = [await s.put("a.label", '"Bar"') !== null, s.ui.places.get("a")?.label];
@@ -65,9 +57,8 @@ const READER_EDITS = `out.keptAtOpen = slots().length;
   out.saved = {built: data.diagrams[0].built, source: data.diagrams[0].source, prose: data.prose[0], builtProse: data.built.prose[0], parts: [Object.keys(data), Object.keys(data.built)], comments: data.built.comments};`;
 const PAGE_BUILT_AGAIN = `out.others = slots().length;
   out.now = {prose: s.doc.prose[0], source: s.doc.diagrams[0].source, state: document.getElementById("state-text").textContent};
-  // the editor of a piece of text: a tool and its pressed state, undo, the three layouts, the text that stays, the text that asks before it is dropped
   document.getElementById("mode-read").click();
-  await wait(400);
+  await passes(400);
   const piece = document.querySelector("#read .prose"), column = piece.clientWidth;
   piece.querySelector(".edit").click();
   const card = piece.querySelector(".md"), area = card.querySelector("textarea"), page = card.querySelector(".view"), tool = (name) => card.querySelector(".tools [value=" + name + "]");
@@ -108,76 +99,50 @@ const PAGE_BUILT_AGAIN = `out.others = slots().length;
   out.unchanged = next.querySelector(".md") === null;`;
 const PAGE_WITHOUT_DIAGRAM = `const gallery = document.getElementById("gallery");
   out.atStart = gallery.open;
-  document.querySelector("#gallery-list button:nth-child(2)").click(); // the first one is the blank sheet
-  for (let i = 0; i < 200 && !s.ui.places.size; i++) await wait(50);
+  const firstExampleAfterBlankSheet = document.querySelector("#gallery-list button:nth-child(2)");
+  firstExampleAfterBlankSheet.click();
+  for (let i = 0; i < 200 && !s.ui.places.size; i++) await passes(50);
   out.drawn = [s.doc.diagrams.length, s.ui.places.size > 0];
   document.getElementById("mode-read").click();
-  await wait(400);
+  await passes(400);
   document.querySelector("#toast button").click();
-  await wait(400);
+  await passes(400);
   const app = document.getElementById("app");
   out.left = {diagrams: s.doc.diagrams.length, gallery: gallery.open, mode: app.dataset.mode, sheet: document.querySelectorAll("#pic *").length, tiles: document.querySelectorAll("#film .tile:not(.add)").length};
   gallery.close();
-  await wait(200);
+  await passes(200);
   out.closed = app.dataset.mode;`;
 const READER_COMES_BACK = `out.back = {prose: s.doc.prose[0], source: s.doc.diagrams[0].source, state: document.getElementById("state-text").textContent, list: [...document.querySelectorAll("#keep-list strong")].map((it) => it.textContent)};`;
 const STEPS = [READER_EDITS, PAGE_BUILT_AGAIN, PAGE_WITHOUT_DIAGRAM, READER_COMES_BACK];
 const BESIDE = "a.label: |md\n  # hi\n| {near: top-center}\nb.label: |md\n  x\n|\nc\n";
-const probe = (steps, address, next) => `<script type="module">
-const BESIDE = ${JSON.stringify(BESIDE)}, out = {errors: []}, wait = (ms) => new Promise((done) => setTimeout(done, ms)), slots = () => Object.keys(localStorage).filter((key) => key.startsWith("d2-studio:c:"));
+const probe = (steps) => `(async () => {
+const BESIDE = ${JSON.stringify(BESIDE)}, out = {errors: []}, slots = () => Object.keys(localStorage).filter((key) => key.startsWith("d2-studio:c:"));
 addEventListener("error", (event) => out.errors.push(event.message));
 addEventListener("unhandledrejection", (event) => out.errors.push(String(event.reason?.message ?? event.reason)));
-for (let i = 0; i < 400 && !globalThis.d2Studio; i++) await wait(50);
 const s = globalThis.d2Studio;
 try {
-  if (!s) throw new Error("the studio did not start in 20 s");
   if (s.doc.diagrams.length) await s.draw();
   ${steps}
 } catch (error) { out.errors.push(String(error.stack ?? error)); }
-await fetch(${JSON.stringify(address)}, {method: "POST", mode: "no-cors", body: JSON.stringify(out)});
-${next ? `location.href = ${JSON.stringify(next)};` : ""}
-</script>`;
+return out;
+})()`;
 
 async function drive(make, all) {
-  const dir = mkdtempSync(join(tmpdir(), "d2-studio-test-")), answers = [], state = {};
-  const server = createServer((request, response) => {
-    const chunks = [];
-    request.on("data", (chunk) => chunks.push(chunk)).on("end", () => {
-      response.end();
-      if (request.method === "POST") answers.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-      if (answers.length === all.length) state.done();
-    });
-  });
+  const dir = mkdtempSync(join(tmpdir(), "d2-studio-test-")), answers = [];
+  let page;
   try {
-    await new Promise((done, fail) => server.once("error", fail).listen(0, "127.0.0.1", done));
-    const pages = make(dir);
-    pages.forEach((page, n) => {
-      const html = readFileSync(page, "utf8"), end = html.lastIndexOf("</body>");
-      writeFileSync(page, html.slice(0, end) + probe(all[n], `http://127.0.0.1:${server.address().port}/`, pages[n + 1] && pathToFileURL(pages[n + 1]).href) + html.slice(end));
-    });
-    const ran = await new Promise((done) => {
-      state.done = () => done(true);
-      state.browser = spawn(chrome, ["--headless=new", "--disable-gpu", "--disable-extensions", "--no-first-run", `--user-data-dir=${join(dir, "profile")}`, "--window-size=1440,900", pathToFileURL(pages[0]).href], {stdio: "ignore"});
-      state.browser.on("error", () => done(false)).on("exit", () => done(false));
-      state.timer = setTimeout(() => done(true), 90_000);
-    });
-    assert.ok(ran || answers.length, "Chrome did not run");
-    assert.equal(answers.length, all.length, `the pages gave ${answers.length} of ${all.length} answers in 90 s`);
+    const [first, ...others] = make(dir).map((file) => pathToFileURL(file).href);
+    page = await open(first, dir, "globalThis.d2Studio", "1440,900");
+    answers.push(await page.run(probe(all[0])));
+    for (const [n, url] of others.entries()) { await page.go(url); answers.push(await page.run(probe(all[n + 1]))); }
     assert.deepEqual(answers.flatMap((it) => it.errors), []);
     return answers;
   } finally {
-    clearTimeout(state.timer);
-    state.browser?.removeAllListeners("exit");
-    const gone = state.browser?.exitCode === null && state.browser.pid ? new Promise((done) => state.browser.once("exit", done)) : null;
-    state.browser?.kill("SIGKILL");
-    await gone;
-    server.close();
-    server.closeAllConnections?.();
+    await page?.close();
     rmSync(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
   }
 }
-/** One page in a folder of its own, and beside it the page for an artifact. Without the checks of the build: a diagram of a test is short, not strict. */
-function build(folder, text) {
+function writePageAndArtifactWithoutChecksOfBuild(folder, text) {
   const page = join(folder, "c.html"), files = [], data = dataFor(parseConcept(text, "c"), {name: "c", comments: []});
   mkdirSync(join(folder, "artifact"), {recursive: true});
   writeFileSync(page, pageOf(data));
@@ -185,13 +150,12 @@ function build(folder, text) {
   return page;
 }
 
-test("the studio keeps only the reader's changes, and a page that is built again starts clean", {skip}, async () => {
+test("the studio keeps only the reader's changes, and a page that is built again starts clean", {timeout: 90_000, skip}, async () => {
   const answers = await drive((dir) => {
-    // the name of a page is the name of its file: one name, three folders
-    const pages = [concept("First."), concept("Second."), concept("None.", "")].map((text, n) => build(join(dir, String(n)), text));
+    const pagesOfOneNameInThreeFolders = [concept("First."), concept("Second."), concept("None.", "")].map((text, n) => writePageAndArtifactWithoutChecksOfBuild(join(dir, String(n)), text));
     const copyOfReadersPage = join(dir, "c.html");
-    pages.push(copyOfReadersPage);
-    writeFileSync(copyOfReadersPage, readFileSync(pages[0], "utf8"));
+    const pages = [...pagesOfOneNameInThreeFolders, copyOfReadersPage];
+    writeFileSync(copyOfReadersPage, readFileSync(pagesOfOneNameInThreeFolders[0], "utf8"));
     return pages;
   }, STEPS);
   const [reader, again, empty, back] = answers;
@@ -238,7 +202,7 @@ test("the studio keeps only the reader's changes, and a page that is built again
   assert.deepEqual(back.back, {prose: reader.saved.prose, source: reader.block, state: "Kept in this browser", list: ["1 diagram edited", "Text edited"]});
 });
 
-const HELPERS = `const $ = (text) => document.querySelector(text), all = (text) => [...document.querySelectorAll(text)], until = async (ready) => { for (let i = 0; i < 100 && !ready(); i++) await wait(50); return ready(); };
+const HELPERS = `const $ = (text) => document.querySelector(text), all = (text) => [...document.querySelectorAll(text)], until = async (ready) => { for (let i = 0; i < 200 && !ready(); i++) await passes(50); return ready(); };
   const key = (on, name, more = {}) => on.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true, ...more})), named = (text, scope = document) => [...scope.querySelectorAll("button")].find((button) => button.textContent.trim() === text);
   const it = s.doc.diagrams[0], inside = (box) => { const a = box.getBoundingClientRect(), b = $("#stage").getBoundingClientRect(); return [a.left >= b.left, a.top >= b.top, a.right <= b.right, a.bottom <= b.bottom, a.width > 0]; };`;
 const SHEET_REMARKS = `${HELPERS}
@@ -247,7 +211,7 @@ const SHEET_REMARKS = `${HELPERS}
   await s.undo(); await s.undo();
   out.undone = [it.source, it.at, all("#history-list .later").length];
   $("#open-history").click();
-  await wait(100);
+  await passes(100);
   out.list = [all("#history-list button").length, all("#history-list .later").length, $("#history-list [aria-current]").textContent.includes("one")];
   await s.redo();
   out.redone = it.source;
@@ -259,42 +223,43 @@ const SHEET_REMARKS = `${HELPERS}
   out.back = [it.steps.map((step) => step.what), it.at, it.source];
   await s.jump(3);
   out.jumped = it.source;
-  // a burst of typing is one step, also when the text does not draw; the step is marked
-  for (const text of ["a -> b\\nq", "a -> b\\nq: {", "a -> b\\nq: {{"]) { it.editor.replace(text); await wait(60); }
+  for (const text of ["a -> b\\nq", "a -> b\\nq: {", "a -> b\\nq: {{"]) { it.editor.replace(text); await passes(60); }
   await s.draw();
   out.typed = [it.steps.length, it.steps.at(-1).what, Boolean(it.steps.at(-1).bad)];
   await s.undo();
   out.afterTyping = it.source;
   $("#history").hidePopover();
-  // 8. five presses on Note leave the toolbar of the selection as it was
   it.editor.replace("direction: right\\na -> b: words on the first arrow\\nb -> c: words on the second arrow\\n");
   await s.draw();
-  await wait(400);
-  s.select("c"); // at the right edge: there the toolbar had the least room and grew with each press
-  await wait(100);
+  await passes(400);
+  const blockAtRightEdgeWhereToolbarHasLeastRoom = "c";
+  s.select(blockAtRightEdgeWhereToolbarHasLeastRoom);
+  await passes(100);
   const size = () => { const {width, height} = $("#quick").getBoundingClientRect(); return [Math.round(width), Math.round(height)]; };
   out.bar = [size()];
-  for (let i = 0; i < 5; i++) { all("#quick button").find((button) => (button.title + button.ariaLabel).includes("Note")).click(); await wait(60); }
-  await wait(400);
+  for (let i = 0; i < 5; i++) { all("#quick button").find((button) => (button.title + button.ariaLabel).includes("Note")).click(); await passes(60); }
+  await passes(400);
   out.bar.push(size());
   out.barInside = inside($("#quick"));
-  // 10. the cards stay on the sheet, also at a block that stands at its left edge
   $("#toggle-notes").click();
   await s.act('a.label: "A block with a long name of many words"');
-  await wait(500);
+  await passes(500);
   const block = () => document.querySelector('#pic [data-block="a"]'), edge = $("#stage").getBoundingClientRect(), from = block().getBoundingClientRect();
-  // an arrow drawn from the block to an empty place at the left edge of the sheet
+  const emptyPlaceAtLeftEdge = [edge.left + 6, edge.bottom - 160];
   const point = (type, on, x, y) => on.dispatchEvent(new PointerEvent(type, {bubbles: true, pointerId: 1, pointerType: "mouse", clientX: x, clientY: y}));
-  point("pointerdown", block(), from.left + 9, from.top + 9); point("pointermove", $("#stage"), edge.left + 6, edge.bottom - 160); point("pointerup", $("#stage"), edge.left + 6, edge.bottom - 160);
-  await wait(200);
+  point("pointerdown", block(), from.left + 9, from.top + 9); point("pointermove", $("#stage"), ...emptyPlaceAtLeftEdge); point("pointerup", $("#stage"), ...emptyPlaceAtLeftEdge);
+  await passes(200);
   out.maker = [!$("#maker").hidden, ...inside($("#maker"))];
   out.scrolled = [$("#stage").scrollLeft, $("#maker").scrollWidth <= $("#maker").clientWidth];
   key($("#maker"), "Escape");
-  await wait(100);
+  await passes(100);
+  await s.act('a.label: "A"');
+  await passes(500);
   block().dispatchEvent(new MouseEvent("dblclick", {bubbles: true}));
-  await wait(200);
+  await passes(200);
   out.writer = [!$("#writer").hidden, ...inside($("#writer"))];
-  // 2. the card of a block's text asks before a changed text goes
+  const {left, width} = block().getBoundingClientRect();
+  out.writerCenteredOnBlockLeavesSheet = left + width / 2 - $("#writer").offsetWidth / 2 < edge.left;
   const area = () => all("#writer-text, #writer-line").find((field) => field.checkVisibility()) ?? $("#writer-text");
   area().value = "Typed"; area().dispatchEvent(new Event("input", {bubbles: true}));
   key(area(), "Escape");
@@ -311,7 +276,6 @@ const PAGE_REMARKS = `${HELPERS}
   await s.act("later");
   out.saving = $("#state-text").textContent;
   await until(() => written.length === 2);
-  for (let i = 0; i < 40 && written.length < 2; i++) await wait(100);
   const data = JSON.parse(new DOMParser().parseFromString(written.at(-1), "text/html").querySelector("#data").textContent);
   out.auto = [written.length, data.diagrams[0].source, data.diagrams[0].built];
   await s.saveTo({name: "gone.html", createWritable: async () => { throw new Error("no access"); }});
@@ -321,15 +285,13 @@ const PAGE_REMARKS = `${HELPERS}
   named("Discard all changes", $("#keep-row")).click();
   await until(() => $("#toast button"));
   out.asBuilt = [s.doc.diagrams[0].source, $("#toast button").textContent];
-  // 4. the search has the form of a field where the bar has the room
   const words = $("#open-palette span"), field = $("#open-palette").getBoundingClientRect();
   out.search = [words?.textContent, Boolean(words?.checkVisibility()), field.width > 150];
   $("#open-palette").click();
   out.palette = [$("#palette").open, $("#palette input").placeholder];
   $("#palette").close();
-  // 5. the export is one menu in two groups, and the arrow keys go through it
   $("#open-export").click();
-  await wait(100);
+  await passes(100);
   const items = all("#export [role=menuitem]").filter((item) => item.checkVisibility()), lefts = new Set(all("#export .dl").map((item) => Math.round(item.getBoundingClientRect().left)));
   out.menu = [$("#export").role ?? $("#export").getAttribute("role"), all("#export [role=group]").length, all("#export .out").length, lefts.size, document.activeElement === items[0]];
   key(document.activeElement, "ArrowDown");
@@ -341,7 +303,7 @@ const THEME_REMARKS = `${HELPERS}
   out.blank = [blank.classList.contains("blank"), blank.textContent.includes("Blank")];
   blank.click();
   await until(() => s.doc.diagrams.length === 2 && !$("#empty").hidden);
-  await wait(300);
+  await passes(300);
   const added = s.doc.diagrams[1];
   out.empty = [added.source, $("#empty").checkVisibility(), $("#banner").hidden, s.markdownNow().includes("\`\`\`d2\\n" + added.source + "\`\`\`"), (await s.pageNow()).includes("This diagram is empty")];
   await s.act("first");
@@ -350,7 +312,7 @@ const THEME_REMARKS = `${HELPERS}
   out.emptyAgain = [added.source, !$("#empty").hidden];
   await s.go(0);
   $("#style").showPopover();
-  await wait(300);
+  await passes(300);
   out.themes = [all("#themes .theme").length, all("#themes .cap").map((cap) => cap.textContent)];
   all("#own-themes button").find((button) => button.textContent.includes("New theme")).click();
   await until(() => $("#theme-editor").open);
@@ -397,8 +359,8 @@ const NOTE_REMARKS = `${HELPERS}
   out.fields = Object.keys(s.doc.comments[0]).sort();`;
 const REMARKS = [SHEET_REMARKS, PAGE_REMARKS, THEME_REMARKS, NOTE_REMARKS];
 
-test("the owner's remarks hold", {skip}, async () => {
-  const answers = await drive((dir) => REMARKS.map((_, n) => build(join(dir, String(n)), concept(`Page ${n}.`))), REMARKS);
+test("the owner's remarks hold", {timeout: 90_000, skip}, async () => {
+  const answers = await drive((dir) => REMARKS.map((_, n) => writePageAndArtifactWithoutChecksOfBuild(join(dir, String(n)), concept(`Page ${n}.`))), REMARKS);
   const [sheet, page, theme, notes] = answers, inside = [true, true, true, true, true], first = "The text as it was built";
 
   assert.deepEqual(sheet.steps, [first, "one", "two", "three"], "a step has the line that made it as its name");
@@ -415,7 +377,8 @@ test("the owner's remarks hold", {skip}, async () => {
   assert.deepEqual(sheet.barInside, inside);
   assert.deepEqual(sheet.maker, [true, ...inside], "the card of a new block stands whole on the sheet");
   assert.deepEqual(sheet.scrolled, [0, true]);
-  assert.deepEqual(sheet.writer, [true, ...inside]);
+  assert.equal(sheet.writerCenteredOnBlockLeavesSheet, true, "the block stands at the left edge");
+  assert.deepEqual(sheet.writer, [true, ...inside], "the card of a block's text stands whole on the sheet, also at a block at its left edge");
   assert.deepEqual(sheet.asked, [false, "Discard your changes?"]);
   assert.deepEqual(sheet.discarded, [true, false]);
 
@@ -427,7 +390,7 @@ test("the owner's remarks hold", {skip}, async () => {
   assert.deepEqual(page.failed, ["Save failed", true]);
   assert.equal(page.sure, "Put the page back as it was built?");
   assert.deepEqual(page.asBuilt, [D2, "Undo"]);
-  assert.deepEqual(page.search, ["Search or run a command", true, true]);
+  assert.deepEqual(page.search, ["Search or run a command", true, true], "the search has the form of a field where the bar has the room");
   assert.deepEqual(page.palette, [true, "Search or run a command"]);
   assert.deepEqual(page.menu, ["menu", 2, 5, 1, true], "one menu, two groups, the actions in one column");
   assert.equal(page.down, true);
@@ -459,11 +422,8 @@ test("the owner's remarks hold", {skip}, async () => {
 
 const BLOCKS = "one -> two\nthree -> four\nfive -> six\n", PROSE = "# Title\n\nFirst line.\n\n```go\nfunc main() {}\n```\n\n## One";
 const ON_PAGE = `globalThis.T = {errors: [], area: () => d2Studio.doc.diagrams[d2Studio.ui.n].editor.area, card: () => document.querySelector("#read .md"),
-  /** What the test looks at: the text, the blocks on the sheet, the place in the history. */
   now() { const it = d2Studio.doc.diagrams[0]; return [it.source, d2Studio.ui.places.has("three"), it.at, it.steps.length]; }};
   addEventListener("error", (event) => T.errors.push(event.message)); addEventListener("unhandledrejection", (event) => T.errors.push(String(event.reason?.stack ?? event.reason)));`;
-const until = async (page, what) => { for (let i = 0; i < 100; i++) { if (await page.run(what)) return true; await new Promise((done) => setTimeout(done, 50)); } return false; };
-const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 test("the D2 text, the Markdown card, and Vim in both", {timeout: 90_000, skip}, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "d2-studio-keys-")), STARTED = "globalThis.d2Studio && d2Studio.ui.places.size";
@@ -473,20 +433,20 @@ test("the D2 text, the Markdown card, and Vim in both", {timeout: 90_000, skip},
   });
   let page;
   try {
-    const built = build(join(dir, "one"), `${PROSE}\n\n\`\`\`d2\n${BLOCKS}\`\`\`\n\nEnd.\n`);
+    const built = writePageAndArtifactWithoutChecksOfBuild(join(dir, "one"), `${PROSE}\n\n\`\`\`d2\n${BLOCKS}\`\`\`\n\nEnd.\n`);
     page = await open(pathToFileURL(built).href, dir, STARTED, "1440,900");
     const {run, keys} = page;
-    const texts = () => run("T.now()"), focus = (at) => run(`T.area().focus(); T.area().setSelectionRange(${at}, ${at}); new Promise((done) => setTimeout(done, 30))`), mode = () => run(`(({textContent: name, dataset}) => (name.toLowerCase().split(" ")[0] === dataset.mode ? name : "the color of another mode: " + dataset.mode))(document.getElementById("vim-mode"))`);
+    const texts = async () => { await page.passes(0); return run("T.now()"); }, focus = (at) => run(`T.area().focus(); T.area().setSelectionRange(${at}, ${at}); passes(30)`), mode = () => run(`(({textContent: name, dataset}) => (name.toLowerCase().split(" ")[0] === dataset.mode ? name : "the color of another mode: " + dataset.mode))(document.getElementById("vim-mode"))`);
     await run(ON_PAGE);
 
     await t.test("typing draws the diagram, and undo and redo move along the history", async () => {
       const mod = await run("/Mac|iPhone|iPad/.test(navigator.platform)") ? "D" : "C";
       await focus(BLOCKS.length);
       await keys("seven");
-      assert.ok(await until(page, 'd2Studio.ui.places.has("seven")'));
+      assert.ok(await page.until('d2Studio.ui.places.has("seven")'));
       assert.deepEqual(await texts(), [`${BLOCKS}seven`, true, 1, 2]);
       await keys(`<${mod}-z>`);
-      assert.ok(await until(page, '!d2Studio.ui.places.has("seven")'));
+      assert.ok(await page.until('!d2Studio.ui.places.has("seven")'));
       assert.deepEqual(await texts(), [BLOCKS, true, 0, 2], "one step back, and no new step");
       await keys(`<${mod}-S-z>`);
       assert.deepEqual(await texts(), [`${BLOCKS}seven`, true, 1, 2]);
@@ -498,12 +458,12 @@ test("the D2 text, the Markdown card, and Vim in both", {timeout: 90_000, skip},
       assert.deepEqual([await mode(), await run('document.getElementById("vim").ariaPressed'), await run('JSON.parse(localStorage.getItem("d2-studio:frame")).vim')], ["NORMAL", "true", true]);
       await focus(BLOCKS.indexOf("three"));
       await keys("dd");
-      assert.ok(await until(page, '!d2Studio.ui.places.has("three")'), "the diagram follows");
+      assert.ok(await page.until('!d2Studio.ui.places.has("three")'), "the diagram follows");
       assert.deepEqual(await texts(), ["one -> two\nfive -> six\n", false, 1, 2]);
       await keys("x");
       assert.deepEqual((await texts()).slice(2), [2, 3], "the next command is a step of its own, also at once");
       await keys("uu");
-      assert.ok(await until(page, 'd2Studio.ui.places.has("three")'));
+      assert.ok(await page.until('d2Studio.ui.places.has("three")'));
       assert.deepEqual(await texts(), [BLOCKS, true, 0, 3], "u goes back in the history of the studio");
       await keys("<C-r>u");
       assert.deepEqual(await texts(), [BLOCKS, true, 0, 3]);
@@ -520,15 +480,15 @@ test("the D2 text, the Markdown card, and Vim in both", {timeout: 90_000, skip},
       await run('document.getElementById("toggle-code").click()');
       await focus(0);
       await keys("O  x  ->   y<Esc>:w<CR>");
-      assert.ok(await until(page, 'd2Studio.doc.diagrams[0].source.startsWith("x -> y\\n")'), ":w formats");
+      assert.ok(await page.until('d2Studio.doc.diagrams[0].source.startsWith("x -> y\\n")'), ":w formats");
       await focus(0);
       await keys("jyy");
     });
     await t.test("Vim in the Markdown card: one register for the page, the tools of the bar in Normal mode, and no way out by accident", async () => {
       const card = () => run('[Boolean(T.card()), T.card()?.querySelector(".ask strong")?.textContent ?? null, T.card()?.querySelector(".mode").textContent ?? null]'), prose = () => run("d2Studio.doc.prose[0]");
-      const edit = async () => { await run('document.querySelector("#read .prose .edit").click()'); await pause(100); };
+      const edit = async () => { await run('document.querySelector("#read .prose .edit").click()'); await page.passes(100); };
       await run('document.getElementById("mode-read").click()');
-      await pause(500);
+      await page.passes(500);
       await edit();
       assert.deepEqual(await card(), [true, null, "NORMAL"]);
       assert.deepEqual(await run('[T.card().querySelector(".view .hljs-keyword").textContent, T.card().querySelector(".write .hljs-keyword").textContent, [...T.card().querySelectorAll(".row kbd")].map((it) => it.textContent)]'), ["func", "func", [":q", ":wq"]], "code has its colors on both sides");
@@ -556,11 +516,11 @@ test("the D2 text, the Markdown card, and Vim in both", {timeout: 90_000, skip},
     });
     await t.test("the card of a block: Vim for Markdown and code, plain keys for a name", async () => {
       await run('document.getElementById("mode-studio").click()');
-      await pause(400);
-      const write = (id) => run(`document.querySelector('#pic [data-block="${id}"]').dispatchEvent(new MouseEvent("dblclick", {bubbles: true})); new Promise((done) => setTimeout(done, 200))`), box = () => run('[!document.getElementById("writer").hidden, document.getElementById("writer-hint").textContent, Boolean(document.querySelector("#writer .ask"))]');
+      await page.passes(400);
+      const write = (id) => run(`document.querySelector('#pic [data-block="${id}"]').dispatchEvent(new MouseEvent("dblclick", {bubbles: true})); passes(200)`), box = () => run('[!document.getElementById("writer").hidden, document.getElementById("writer-hint").textContent, Boolean(document.querySelector("#writer .ask"))]');
       await write("one");
       await keys("Name<CR>");
-      assert.ok(await until(page, 'd2Studio.ui.places.get("one")?.label === "Name"'));
+      assert.ok(await page.until('d2Studio.ui.places.get("one")?.label === "Name"'));
       await write("two");
       await run('document.querySelector("#writer-kind [value=md]").click()');
       await keys("<Esc>ggdGi# Big<Esc><Esc>");
@@ -569,7 +529,7 @@ test("the D2 text, the Markdown card, and Vim in both", {timeout: 90_000, skip},
       assert.equal((await box())[2], true);
       await run('document.querySelector("#writer .ask .primary").click()');
       await keys(":wq<CR>");
-      assert.ok(await until(page, 'd2Studio.doc.diagrams[0].source.includes("two.label: |md\\n  # Big\\n|")'));
+      assert.ok(await page.until('d2Studio.doc.diagrams[0].source.includes("two.label: |md\\n  # Big\\n|")'));
       assert.equal((await box())[0], false);
     });
     await t.test("the browser's own undo in one text leaves the other alone", async () => {
@@ -579,22 +539,22 @@ test("the D2 text, the Markdown card, and Vim in both", {timeout: 90_000, skip},
       await keys("zz");
       const source = (await texts())[0];
       await run('document.getElementById("mode-read").click()');
-      await pause(500);
+      await page.passes(500);
       await run('document.querySelector("#read .prose .edit").click()');
-      await pause(100);
+      await page.passes(100);
       await keys("q");
       for (let i = 0; i < 4; i++) await page.send("Input.dispatchKeyEvent", {type: "rawKeyDown", key: "z", modifiers: 4, commands: ["undo"]});
       assert.equal((await texts())[0], source);
       await keys("<Esc><Esc>");
       if (await run("Boolean(T.card())")) await run('T.card().querySelector(".ask .risk")?.click()');
       await run('document.getElementById("mode-studio").click(); document.getElementById("vim").click()');
-      await pause(400);
+      await page.passes(400);
     });
     await t.test("the card of a block: code keeps its indentation under its colors, Markdown has the editor of the page, and the field grows to a scroll", async () => {
       const turnVimOff = 'document.getElementById("vim").click()';
       await run(turnVimOff);
       const field = () => run('(() => { const area = d2Studio.ui.writer.area; return [area.value, document.getElementById("writer").offsetHeight, area.scrollHeight > area.clientHeight + 2]; })()');
-      await run(`document.querySelector('#pic [data-block="three"]').dispatchEvent(new MouseEvent("dblclick", {bubbles: true})); new Promise((done) => setTimeout(done, 200))`);
+      await run(`document.querySelector('#pic [data-block="three"]').dispatchEvent(new MouseEvent("dblclick", {bubbles: true})); passes(200)`);
       await run('document.querySelector("#writer-kind [value=code]").click(); Object.assign(document.getElementById("writer-lang"), {value: "go"}).onchange(); document.getElementById("writer-text").select()');
       await keys("if ok {<CR>return 1<CR>}<CR>");
       await run('document.execCommand("insertText", false, "\\tx")');
@@ -609,7 +569,7 @@ test("the D2 text, the Markdown card, and Vim in both", {timeout: 90_000, skip},
       await keys("<CR>b<D-b>");
       assert.deepEqual(await run('[d2Studio.ui.writer.area.value, d2Studio.ui.writer.area.closest(".md-pane") !== null, document.querySelectorAll("#writer-tools button").length, document.querySelector("#writer-tools [value=list]").ariaPressed]'), ["- a\n- **b**", true, 15, "true"], "the list goes on, ⌘B is the tool of the bar");
       await keys("<D-CR>");
-      assert.ok(await until(page, 'd2Studio.doc.diagrams[0].source.includes("three.label: |md\\n  - a\\n  - **b**\\n|")'));
+      assert.ok(await page.until('d2Studio.doc.diagrams[0].source.includes("three.label: |md\\n  - a\\n  - **b**\\n|")'));
       assert.deepEqual(await run('[document.getElementById("writer").hidden, document.querySelectorAll(".md-pane").length, T.errors]'), [true, 0, []]);
       await run('document.getElementById("vim").click()');
     });
@@ -625,7 +585,7 @@ test("the D2 text, the Markdown card, and Vim in both", {timeout: 90_000, skip},
         const before = await texts();
         await focus(0);
         await keys("Oeight -> nine<Esc>");
-        assert.ok(await until(page, 'd2Studio.ui.places.has("eight")'), `${from}: the saved studio draws what is typed`);
+        assert.ok(await page.until('d2Studio.ui.places.has("eight")'), `${from}: the saved studio draws what is typed`);
         await keys("u");
         assert.equal((await texts())[0], before[0]);
         assert.deepEqual(await run("T.errors"), []);
@@ -640,12 +600,12 @@ test("the D2 text, the Markdown card, and Vim in both", {timeout: 90_000, skip},
 });
 
 const TWO = concept("Two diagrams.", `## One\n\n\`\`\`d2\n${D2}\`\`\`\n\n## Two\n\n\`\`\`d2\nc -> d\n\`\`\`\n\n`);
-const TOOLS_ON_PAGE = `globalThis.G = {errors: [], wait: (ms) => new Promise((done) => setTimeout(done, ms)), $: (text) => document.querySelector(text), all: (text) => [...document.querySelectorAll(text)],
-  async until(ready) { for (let i = 0; i < 100 && !ready(); i++) await G.wait(50); return Boolean(ready()); },
+const TOOLS_ON_PAGE = `globalThis.G = {errors: [], $: (text) => document.querySelector(text), all: (text) => [...document.querySelectorAll(text)],
+  async until(ready) { for (let i = 0; i < 100 && !ready(); i++) await passes(50); return Boolean(ready()); },
   named: (text, scope = document) => [...scope.querySelectorAll("button")].find((it) => it.textContent.trim() === text), one: () => d2Studio.doc.diagrams[0], toast: () => G.$("#toast").textContent, state: () => G.$("#state-text").textContent,
   slots: () => Object.keys(localStorage).filter((key) => key.startsWith("d2-studio:c:")), file: (name, broken = false) => ({name, createWritable: async () => { if (broken) throw new Error("the disk is gone"); return {write: async () => {}, close: async () => {}}; }}),
   leaves: () => dispatchEvent(new Event("beforeunload", {cancelable: true})), focused: () => document.activeElement.id || document.activeElement.className || document.activeElement.localName,
-  async card(id) { G.$('#pic [data-block="' + id + '"]').dispatchEvent(new MouseEvent("dblclick", {bubbles: true})); await G.wait(150); }, asks: (scope) => G.$(scope + " .ask strong")?.textContent ?? null,
+  async card(id) { G.$('#pic [data-block="' + id + '"]').dispatchEvent(new MouseEvent("dblclick", {bubbles: true})); await passes(150); }, asks: (scope) => G.$(scope + " .ask strong")?.textContent ?? null,
   async theme() { G.$("#open-style").click(); await G.until(() => G.named("New theme")); G.named("New theme").click(); return G.until(() => G.$("#theme-editor").open); },
   async discard() { G.$("#state").click(); G.$("#keep-drop").click(); G.named("Discard all changes", G.$("#keep")).click(); return G.until(() => G.toast().startsWith("The page is as it was built")); }};
   addEventListener("error", (event) => G.errors.push(event.message)); addEventListener("unhandledrejection", (event) => G.errors.push(String(event.reason?.stack ?? event.reason))); void 0`;
@@ -654,7 +614,7 @@ test("the findings of the reviews stay fixed", {timeout: 180_000, skip}, async (
   const dir = mkdtempSync(join(tmpdir(), "d2-studio-review-"));
   let page;
   try {
-    const [full, bare] = [["full", TWO], ["bare", "# Title\n\nOnly text.\n"]].map(([name, text]) => pathToFileURL(build(join(dir, name), text)).href), READY = "globalThis.d2Studio && document.querySelector('#gallery[open], #pic [data-block]')";
+    const [full, bare] = [["full", TWO], ["bare", "# Title\n\nOnly text.\n"]].map(([name, text]) => pathToFileURL(writePageAndArtifactWithoutChecksOfBuild(join(dir, name), text)).href), READY = "globalThis.d2Studio && document.querySelector('#gallery[open], #pic [data-block]')";
     page = await open(full, dir, READY, "1440,900");
     const {run, keys} = page;
     await page.send("Page.enable");
@@ -692,7 +652,7 @@ test("the findings of the reviews stay fixed", {timeout: 180_000, skip}, async (
       await run('G.$("#writer .ask .primary").click(); G.$("#stage").focus()');
       await keys("<D-k>");
       await keys("go to two<CR>");
-      await pause(300);
+      await page.passes(300);
       assert.deepEqual([await now(), await run('G.asks("#writer")')], [stands, "Discard your changes?"]);
     });
     await probe("4, 12, 13, 17. the editor of a theme asks each time, warns when the tab closes, and stops at a wrong color", async () => {
@@ -724,7 +684,7 @@ test("the findings of the reviews stay fixed", {timeout: 180_000, skip}, async (
       await run('localStorage.setItem("d2-studio:c:other", JSON.stringify({prose: ["# T\\n", "\\n"], diagrams: [{key: "T", source: "other"}], comments: [], at: 1})); localStorage.setItem("d2-studio:c:odd", "{}")');
       await reload();
       assert.match(await run("G.toast()"), /another copy or build of this page/);
-      await run('G.$("#toast button").click(); G.wait(100)');
+      await run('G.$("#toast button").click(); passes(100)');
       assert.deepEqual(await run('[G.$("#keep").matches(":popover-open"), G.$("#older-list").children.length, G.slots().length]'), [true, 1, 2]);
       await run('G.$("#older-drop").click(); G.$("#older-row .ask button:last-child").click()');
       assert.equal(await run("G.slots().length"), 2, "no");
@@ -733,16 +693,16 @@ test("the findings of the reviews stay fixed", {timeout: 180_000, skip}, async (
       await run("localStorage.clear()");
     });
     await probe("7, 17. an edit that the later steps pushed out waits in the history", async () => {
-      await run('(async () => { await d2Studio.act("two"); await d2Studio.act("three"); await d2Studio.jump(1); await d2Studio.act("mine"); G.$("#toast button").click(); await G.until(() => !G.one().source.includes("mine")); G.$("#open-history").click(); await G.wait(100); })()');
+      await run('(async () => { await d2Studio.act("two"); await d2Studio.act("three"); await d2Studio.jump(1); await d2Studio.act("mine"); G.$("#toast button").click(); await G.until(() => !G.one().source.includes("mine")); G.$("#open-history").click(); await passes(100); })()');
       assert.equal(await run('G.$("#history-back").hidden'), false);
-      await run('(async () => { G.$("#history-back button").focus(); G.$("#history-back button").click(); await G.until(() => G.one().source.includes("mine")); await G.wait(200); })()');
+      await run('(async () => { G.$("#history-back button").focus(); G.$("#history-back button").click(); await G.until(() => G.one().source.includes("mine")); await passes(200); })()');
       assert.deepEqual(await run('[G.one().source, G.$("#history-list").contains(document.activeElement), G.$("#history-back").textContent]'), ["a -> b\ntwo\nmine\n", true, "1 step left when you edited step 1Bring back"]);
     });
     await probe("8. a card whose block left the text writes nothing, and works again when the block is back", async () => {
       await run('(async () => { await d2Studio.act("two"); await d2Studio.jump(0); await d2Studio.act("fresh"); await G.card("fresh"); })()');
       await keys("Typed");
       await run('(async () => { G.$("#toast button").click(); await G.until(() => !d2Studio.ui.places.has("fresh")); })()');
-      await run('G.$("#writer").requestSubmit(); G.wait(400)');
+      await run('G.$("#writer").requestSubmit(); passes(400)');
       assert.deepEqual(await run('[G.one().source, G.$("#writer").hidden, G.$("#writer-text").value]'), ["a -> b\n", false, "Typed"]);
       await run('(async () => { G.$("#toast button").click(); await G.until(() => d2Studio.ui.places.has("fresh")); G.$("#writer").requestSubmit(); await G.until(() => G.one().source.includes("Typed")); })()');
       assert.equal(await run("G.one().source"), 'a -> b\nfresh\nfresh.label: "Typed"\n');
@@ -779,17 +739,17 @@ test("the findings of the reviews stay fixed", {timeout: 180_000, skip}, async (
       assert.match((await paste('"B1: currentcolor"'))[1], /^No colors/);
     });
     await probe("15. a page with no diagram: Sketch does not break, and the way back from Discard can be pressed", async () => {
-      await run('G.$("#gallery").close(); G.$("#mode-studio").click(); G.$("#open-style").click(); G.$("#sketch").click(); G.wait(100)');
+      await run('G.$("#gallery").close(); G.$("#mode-studio").click(); G.$("#open-style").click(); G.$("#sketch").click(); passes(100)');
       assert.deepEqual(await run('[G.$("#sketch").checked, G.toast()]'), [false, "These settings belong to a diagram. Add a diagram first."]);
       await run('G.$("#style").hidePopover(); G.$("#film .add").click(); G.$("#gallery-list button").click(); G.until(() => d2Studio.doc.diagrams.length === 1)');
       assert.equal(await run("G.discard()"), true);
       assert.deepEqual(await run('[G.$("#gallery").open, d2Studio.doc.diagrams.length, G.focused()]'), [false, 0, "state"]);
-      await run('G.$("#toast button").click(); G.wait(100)');
+      await run('G.$("#toast button").click(); passes(100)');
       assert.equal(await run("d2Studio.doc.diagrams.length"), 1);
     }, bare);
     await probe("16, 17. the state of the page is in the bar at every width, in words when it is bad", async () => {
       await run('d2Studio.act("mine")');
-      const at = async (width) => { await page.send("Emulation.setDeviceMetricsOverride", {width, height: 700, deviceScaleFactor: 1, mobile: false}); await pause(100); return run('[G.$("#state").checkVisibility(), G.$("#state-text").checkVisibility(), G.$("#top").scrollWidth <= innerWidth, ...G.all("#top button").filter((it) => it.checkVisibility()).filter((it) => it.getBoundingClientRect().right > innerWidth || it.scrollWidth > it.clientWidth + 1).map((it) => it.id)]'); };
+      const at = async (width) => { await page.send("Emulation.setDeviceMetricsOverride", {width, height: 700, deviceScaleFactor: 1, mobile: false}); await page.passes(100); return run('[G.$("#state").checkVisibility(), G.$("#state-text").checkVisibility(), G.$("#top").scrollWidth <= innerWidth, ...G.all("#top button").filter((it) => it.checkVisibility()).filter((it) => it.getBoundingClientRect().right > innerWidth || it.scrollWidth > it.clientWidth + 1).map((it) => it.id)]'); };
       for (const width of [320, 370, 390, 768]) assert.deepEqual(await at(width), [true, false, true], String(width));
       await run('d2Studio.saveTo(G.file("a.html", true))');
       for (const width of [320, 370, 390, 768, 1440]) assert.deepEqual(await at(width), [true, true, true], `${width}, the save failed`);
@@ -798,27 +758,27 @@ test("the findings of the reviews stay fixed", {timeout: 180_000, skip}, async (
       assert.equal(await run("G.focused()"), "state");
     });
     await probe("18. Format leaves what is typed while it works", async () => {
-      await run('const real = d2Studio.d2.format.bind(d2Studio.d2); d2Studio.d2.format = async (text) => { const done = await real(text); await G.wait(400); return done; }; const area = G.one().editor.area; area.focus(); area.setSelectionRange(area.value.length, area.value.length)');
+      await run('const real = d2Studio.d2.format.bind(d2Studio.d2); const mayEnd = new Promise((done) => { G.endFormat = done; }); d2Studio.d2.format = async (text) => { const done = await real(text); await mayEnd; return done; }; const area = G.one().editor.area; area.focus(); area.setSelectionRange(area.value.length, area.value.length)');
       await keys("k   ->   m<CR>");
       await run('G.$("#format").click(); G.one().editor.area.focus()');
       await keys("typed");
-      await pause(700);
+      await run("G.endFormat(); passes(700)");
       assert.equal(await run("G.one().source"), "a -> b\nk   ->   m\ntyped");
-      await run('G.$("#format").click(); G.wait(700)');
+      await run('G.$("#format").click(); passes(700)');
       assert.equal(await run("G.one().source"), "a -> b\nk -> m\ntyped\n");
     });
     await probe("19. one command of Vim is one step, with its pauses and with the answers to its questions", async () => {
-      await run('G.one().editor.replace("one\\na a a a\\n"); G.$("#vim").click(); G.one().editor.area.focus(); G.one().editor.area.setSelectionRange(0, 0); G.wait(300)');
+      await run('G.one().editor.replace("one\\na a a a\\n"); G.$("#vim").click(); G.one().editor.area.focus(); G.one().editor.area.setSelectionRange(0, 0); passes(300)');
       const place = () => run("[G.one().source, G.one().at]"), [start, at] = await place();
       await keys("Aabc");
-      await pause(2300);
+      await page.passes(2300);
       await keys("def<Esc>");
       assert.deepEqual(await place(), ["oneabcdef\na a a a\n", at + 1]);
       await keys("u");
       assert.deepEqual(await place(), [start, at]);
       await keys("j:s/a/b/gc<CR>");
       await keys("yyyy");
-      await pause(50);
+      await page.passes(50);
       assert.deepEqual(await place(), ["one\nb b b b\n", at + 1]);
       await keys("xx");
       assert.equal((await place())[1], at + 3, "the next commands are steps of their own");
@@ -826,7 +786,7 @@ test("the findings of the reviews stay fixed", {timeout: 180_000, skip}, async (
       assert.equal((await place())[1], at + 4, "the text that Esc repeats belongs to its command");
     });
     await probe("20, 22. with Vim, Esc leaves no card, and Ctrl+K in Normal mode writes nothing", async () => {
-      await run('(async () => { G.$("#vim").click(); G.$("#mode-read").click(); await G.wait(500); G.$("#read .prose .edit").click(); await G.wait(100); })()');
+      await run('(async () => { G.$("#vim").click(); G.$("#mode-read").click(); await passes(500); G.$("#read .prose .edit").click(); await passes(100); })()');
       const text = () => run('G.$("#read .md textarea")?.value ?? null'), was = await text();
       await run('G.$("#read .md textarea").setSelectionRange(3, 3)');
       await keys("<C-k>");
@@ -835,14 +795,14 @@ test("the findings of the reviews stay fixed", {timeout: 180_000, skip}, async (
       await run('G.$("#read .md .vim").click(); G.$("#read .md .view").focus()');
       await keys("<Esc>");
       assert.equal(await text(), null, "without Vim, Esc leaves");
-      await run('(async () => { G.$("#mode-studio").click(); await G.wait(400); G.$("#vim").click(); await G.card("a"); G.$("#writer-kind [value=md]").click(); G.$("#writer-cancel").focus(); })()');
+      await run('(async () => { G.$("#mode-studio").click(); await passes(400); G.$("#vim").click(); await G.card("a"); G.$("#writer-kind [value=md]").click(); G.$("#writer-cancel").focus(); })()');
       await keys("<Esc>");
       assert.equal(await run('G.$("#writer").hidden'), false);
     });
     await probe("21. Discard and its way back leave no editor of Vim behind", async () => {
       await run('G.vims = 0; for (const [name, by] of [["addEventListener", 1], ["removeEventListener", -1]]) { const real = document[name].bind(document); document[name] = (type, run, ...rest) => { if (type === "selectionchange" && run.name === "moved") G.vims += by; return real(type, run, ...rest); }; } G.$("#vim").click(); d2Studio.act("mine")');
       assert.equal(await run("G.vims"), 1);
-      for (let i = 0; i < 3; i++) await run('(async () => { await G.discard(); await G.wait(100); G.$("#toast button").click(); await G.until(() => d2Studio.doc.diagrams[0].source.includes("mine")); await G.wait(100); })()');
+      for (let i = 0; i < 3; i++) await run('(async () => { await G.discard(); await passes(100); G.$("#toast button").click(); await G.until(() => d2Studio.doc.diagrams[0].source.includes("mine")); await passes(100); })()');
       assert.equal(await run("G.vims"), 1);
       assert.equal(await run('(async () => { G.one().steps[0].text = "a -> b\\0\\n"; await d2Studio.jump(0); return G.one().source; })()'), D2, "the studio has the text as the editor holds it");
     });
@@ -852,7 +812,7 @@ test("the findings of the reviews stay fixed", {timeout: 180_000, skip}, async (
   }
 });
 
-// ¦ is the cursor, «…» the selection. The text logic of the Markdown editor touches no page, so it runs here without Chrome.
+const CURSOR = "¦", SELECTION_START = "«", SELECTION_END = "»";
 const EDITS = [
   ["bold", "a «word» b", "a **«word»** b"], ["bold", "a **«word»** b", "a «word» b"], ["bold", "a «**word**» b", "a «word» b"], ["bold", "сло¦во", "**сло¦во**"], ["bold", "**сло¦во**", "сло¦во"], ["bold", "a ¦ b", "a **«bold»** b"],
   ["bold", "a **foo**¦ b", "a **foo¦** b"], ["bold", "«a **b** c»", "**«a b c»**"], ["bold", "**a «b** c»", "**«a b c»**"], ["bold", "`a «b» c`", "**«`a b c`»**"], ["bold", "«one\n\n- two\n- three»", "**«one**\n\n- **two**\n- **three»**"],
@@ -869,15 +829,15 @@ const EDITS = [
 ];
 const STANDS = [["**a¦b**", "text bold"], ["**ab**¦", "text"], ["# *a **b¦***", "h1 bold italic"], ["> - [ ] ~~a¦~~", "tasks quote strike"], ["«- a\n- b»", "list"], ["«- a\n1. b»", ""], ["a **b\nc¦ d**", "text bold"], ["[a](b¦)", "text link"], ["`a¦`", "text code"], ["```go\n**a¦**\n```", "block go"], ["a\n\n--¦-", "divider"]];
 
-test("the tools and the keys of the Markdown editor", () => {
+test("the tools and the keys of the Markdown editor need no page", () => {
   const studio = own("studio.js"), start = studio.indexOf("// ---------- Markdown: what the cursor"), end = studio.indexOf("// ---------- the page to read, and");
   assert.ok(start > 0 && end > start, "the text logic stands between its two headings in studio.js");
   const {marksAt, toolEdit, linkEdit, enterEdit, tabEdit} = new Function("markdown", `${studio.slice(start, end)}\nreturn {marksAt, toolEdit, linkEdit, enterEdit, tabEdit};`)(new Marked());
-  const read = (text) => { const a = text.search(/[¦«]/), bare = text.slice(0, a) + text.slice(a + 1), b = bare.indexOf("»"); return b < 0 ? [bare, a, a] : [bare.slice(0, b) + bare.slice(b + 1), a, b]; };
+  const read = (text) => { const a = text.search(/[¦«]/), bare = text.slice(0, a) + text.slice(a + 1), b = bare.indexOf(SELECTION_END); return b < 0 ? [bare, a, a] : [bare.slice(0, b) + bare.slice(b + 1), a, b]; };
   const keys = {enter: enterEdit, tab: tabEdit, back: (...at) => tabEdit(...at, true), paste: (...at) => linkEdit(...at, "https://x.y/z")};
   for (const [name, before, after] of EDITS) {
     const [value, a, b] = read(before), edit = keys[name] ? keys[name](value, a, b) : toolEdit(name, value, a, b, "go"), text = edit && value.slice(0, edit.from) + edit.text + value.slice(edit.to);
-    assert.equal(edit && (edit.a === edit.b ? `${text.slice(0, edit.a)}¦${text.slice(edit.a)}` : `${text.slice(0, edit.a)}«${text.slice(edit.a, edit.b)}»${text.slice(edit.b)}`), after, `${name}: ${before}`);
+    assert.equal(edit && (edit.a === edit.b ? `${text.slice(0, edit.a)}${CURSOR}${text.slice(edit.a)}` : `${text.slice(0, edit.a)}${SELECTION_START}${text.slice(edit.a, edit.b)}${SELECTION_END}${text.slice(edit.b)}`), after, `${name}: ${before}`);
   }
   for (const [before, stands] of STANDS) { const {on, fence} = marksAt(...read(before)); assert.equal([...on, fence?.lang].filter(Boolean).join(" "), stands, before); }
 });

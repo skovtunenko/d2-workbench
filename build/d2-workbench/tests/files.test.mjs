@@ -1,6 +1,3 @@
-// What a command does to files that are there already: a link, permissions, the form of a text, and the files of the user in a folder.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/files.test.mjs
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync} from "node:fs";

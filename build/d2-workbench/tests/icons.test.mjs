@@ -1,7 +1,3 @@
-// The icons of icons.d2lang.com: the check of an address, and the copy of each used icon in the page, in every export, and in the page of the local server.
-// The tests of the mechanism use a small set of their own, in a copy of the skill. The tests of "this copy" use the real set in scripts/_icons/ of the skill.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/icons.test.mjs
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {createHash} from "node:crypto";
@@ -101,7 +97,7 @@ const READY = "globalThis.d2Studio && document.querySelector('#pic [data-block]'
 const NATURAL_WIDTHS = `(selector) => Promise.all([...document.querySelectorAll(selector)].map((it) => { const image = new Image(); image.src = it.getAttribute("href"); return image.decode().then(() => image.naturalWidth, () => 0); }))`;
 const HAS_PIXEL_OF_COLOR = `async (src, color) => { const image = new Image(); image.src = src; await image.decode(); const canvas = Object.assign(document.createElement("canvas"), {width: image.naturalWidth || 400, height: image.naturalHeight || 400}), pen = canvas.getContext("2d"); pen.drawImage(image, 0, 0, canvas.width, canvas.height); const {data} = pen.getImageData(0, 0, canvas.width, canvas.height); for (let i = 0; i < data.length; i += 4) if (color.every((part, n) => Math.abs(data[i + n] - part) < 3)) return true; return false; }`;
 const PINK = "[255, 0, 170]", BLUE = "[0, 0, 255]";
-const wait = async (what, ready) => { for (let i = 0; i < 200; i++) { if (await ready()) return; await new Promise((next) => setTimeout(next, 50)); } assert.fail(`did not come: ${what}`); };
+const comesOn = async (view, what, ready) => assert.ok(await view.until(ready), `did not come: ${what}`);
 
 test("the page draws its icons in Studio, in Read, in what a reader downloads, and in look, and warns at the line of a new address without a server", {timeout: 120_000, skip}, async () => {
   const file = write("c.md", mdOf(`a: A {icon: ${at("dev/postgresql.svg")}}`)), folder = dirname(file), page = join(folder, "c.html");
@@ -111,7 +107,7 @@ test("the page draws its icons in Studio, in Read, in what a reader downloads, a
   try {
     const png = `data:image/png;base64,${readFileSync(join(folder, "c-png/1.png")).toString("base64")}`;
     assert.equal(await view.run(`(${HAS_PIXEL_OF_COLOR})(${JSON.stringify(png)}, ${PINK})`), true, "the picture of look");
-    await wait("the picture in Read", () => view.run("Boolean(document.querySelector('#read .frame img'))"));
+    await comesOn(view, "the picture in Read", () => view.run("Boolean(document.querySelector('#read .frame img'))"));
     assert.equal(await view.run(`(${HAS_PIXEL_OF_COLOR})(document.querySelector("#read .frame img").src, ${PINK})`), true, "Read");
     await view.run("document.querySelector('#mode-studio').click()");
     assert.deepEqual(await view.run(`(${NATURAL_WIDTHS})("#pic image")`), [24], "Studio");
@@ -140,12 +136,12 @@ test("a save through the local server brings a new icon to the page, and the tex
   try {
     assert.deepEqual(Object.keys(await view.run("d2Studio.doc.icons")), [at("dev/postgresql.svg")]);
     await view.run(`d2Studio.doc.diagrams[0].editor.replace(${JSON.stringify(`${HEAD}a: {icon: https://icons.terrastruct.com/dev/redis.svg}\n`)})`);
-    await wait("the icon", () => view.run(`(${NATURAL_WIDTHS})("#pic image").then((all) => all.length === 1 && all[0] === 24)`));
-    await wait("a text without a warning", () => view.run("d2Studio.doc.diagrams[0].problems.length === 0"));
+    await comesOn(view, "the icon", () => view.run(`(${NATURAL_WIDTHS})("#pic image").then((all) => all.length === 1 && all[0] === 24)`));
+    await comesOn(view, "a text without a warning", () => view.run("d2Studio.doc.diagrams[0].problems.length === 0"));
     assert.ok(readFileSync(file, "utf8").includes("a: {icon: https://icons.terrastruct.com/dev/redis.svg}"));
-    await wait("the picture in Read", () => view.run(`(${HAS_PIXEL_OF_COLOR})(d2Studio.doc.diagrams[0].img.src, ${BLUE})`));
+    await comesOn(view, "the picture in Read", () => view.run(`(${HAS_PIXEL_OF_COLOR})(d2Studio.doc.diagrams[0].img.src, ${BLUE})`));
     await view.run(`d2Studio.act(${JSON.stringify(`b: {icon: ${at("dev/nope.svg")}}`)})`);
-    await wait("the text in the file", () => readFileSync(file, "utf8").includes("nope"));
+    await comesOn(view, "the text in the file", () => readFileSync(file, "utf8").includes("nope"));
     assert.match(await view.run("d2Studio.doc.diagrams[0].problems.map((it) => it.message).join()"), /no copy of the icon "dev\/nope\.svg"/);
     const data = await (await fetch(`${url}data`)).json();
     assert.deepEqual(Object.keys(data.icons).sort(), [at("dev/postgresql.svg"), at("dev/redis.svg")]);
@@ -183,10 +179,9 @@ test("the command icons lists the addresses with a word, at most 40", () => {
   assert.deepEqual([lines.length, lines[39], lines[40]], [41, at("dev/i39.svg"), "3 more; a longer word gives fewer"]);
 });
 
-// ---------- the real set: read from the skill, without icons.mjs, so these tests run in the public repository too ----------
-const REAL = join(SKILL, "scripts/_icons"), real = (name) => readFileSync(join(REAL, name), "utf8"), realPin = () => JSON.parse(real("PIN.json")), sha = (text) => createHash("sha256").update(text).digest("hex");
+const SET_OF_THIS_COPY = join(SKILL, "scripts/_icons"), readAlsoInPublicRepository = (name) => readFileSync(join(SET_OF_THIS_COPY, name), "utf8"), pinOfThisCopy = () => JSON.parse(readAlsoInPublicRepository("PIN.json")), sha = (text) => createHash("sha256").update(text).digest("hex");
 test("the icon set of this copy matches its PIN.json", () => {
-  const text = real("d2-icons.json"), pin = realPin(), icons = Object.entries(JSON.parse(text)), sets = {};
+  const text = readAlsoInPublicRepository("d2-icons.json"), pin = pinOfThisCopy(), icons = Object.entries(JSON.parse(text)), sets = {};
   for (const [path, svg] of icons) { const set = (sets[path.split("/")[0]] ??= {icons: 0, bytes: 0}); set.icons++; set.bytes += Buffer.byteLength(svg); }
   assert.deepEqual({icons: pin.icons, bytes: pin.bytes, bundleBytes: pin.bundleBytes, bundleSha256: pin.bundleSha256, sets: pin.sets},
     {icons: icons.length, bytes: icons.reduce((sum, [, svg]) => sum + Buffer.byteLength(svg), 0), bundleBytes: Buffer.byteLength(text), bundleSha256: sha(text), sets});
@@ -201,17 +196,17 @@ const GOOD = ['<path fill="url(#a)"/><use xlink:href="#b"/>', '<image href= "dat
 test("no icon of this copy has code or a reference out of its file", () => {
   for (const part of Object.values(BAD).flat()) assert.equal(hasCodeOrOutsideReference(`<svg ${NS}>${part}</svg>`), true, part);
   for (const part of GOOD) assert.equal(hasCodeOrOutsideReference(`<svg ${NS}>${part}</svg>`), false, part);
-  const icons = Object.entries(JSON.parse(real("d2-icons.json")));
+  const icons = Object.entries(JSON.parse(readAlsoInPublicRepository("d2-icons.json")));
   assert.ok(icons.length > 0);
   assert.deepEqual(icons.filter(([, svg]) => hasCodeOrOutsideReference(svg)).map(([path]) => path), []);
 });
 test("NOTICE.md names the source, the date, the hashes, and every set of this copy", () => {
-  const notice = real("NOTICE.md"), pin = realPin();
+  const notice = readAlsoInPublicRepository("NOTICE.md"), pin = pinOfThisCopy();
   assert.deepEqual([pin.source, pin.downloaded.slice(0, 10), pin.indexSha256, pin.bundleSha256, ...Object.keys(pin.sets).map((set) => `\`${set}\``)].filter((it) => !notice.includes(it)), []);
 });
 test("the command icons finds an icon in this copy", () => assert.ok(done(SKILL, "icons", "postgres").split("\n").includes(at("dev/postgresql.svg"))));
 test("a page and an SVG that this copy makes hold their icons, one of each of three sets", () => {
-  const icons = JSON.parse(real("d2-icons.json")), paths = ["aws", "azure", "gcp"].map((set) => Object.keys(icons).find((path) => path.startsWith(`${set}/`)));
+  const icons = JSON.parse(readAlsoInPublicRepository("d2-icons.json")), paths = ["aws", "azure", "gcp"].map((set) => Object.keys(icons).find((path) => path.startsWith(`${set}/`)));
   const file = write("c.md", mdOf(paths.map((path, n) => `i${n}: {icon: ${at(path)}}`).join("\n"))), page = join(dirname(file), "c.html"), copies = paths.map((path) => `data:image/svg+xml;base64,${Buffer.from(icons[path]).toString("base64")}`);
   done(SKILL, "build", file);
   assert.deepEqual(dataOf(readFileSync(page, "utf8")).icons, Object.fromEntries(paths.map((path, n) => [at(path), copies[n]])));

@@ -1,9 +1,6 @@
-// The rules at the top of studio.css hold in the studio and in its text panes: text sizes, corners, and colors come from the variables, and no box has a bar of color at one side.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/studio-css.test.mjs
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {own} from "./chrome-page.mjs";
+import {own} from "./skill-path.mjs";
 
 const styleOfPane = (file) => /^const (?:CSS_TEXT|STYLE) = `([\s\S]*?)`;/m.exec(own(file))[1];
 function withoutFallbacksForPaneOnAnotherPage(css) {
@@ -24,9 +21,8 @@ function valuesOutsideScalesAndSideBars(css) {
   return found;
 }
 
-// Each line is a decision. A new value belongs in a variable at the top of studio.css, not here.
 const DECIDED_EXCEPTIONS = Object.values({
-  pageToReadHasLargerScaleThanEditorBars: ["#no-script: 18px", "#no-script strong: 26px", "#read: 18px", ".prose h1: 40px", ".prose h2: 26px", ".prose h3: 20px", ".prose pre: 14px", ".prose h1: 30px"],
+  pageToReadHasLargerScaleThanEditorBars: [".start: 18px", ".start strong: 26px", "#read: 18px", ".prose h1: 40px", ".prose h2: 26px", ".prose h3: 20px", ".prose pre: 14px", ".prose h1: 30px"],
   codeAtBrowserDefaultSizeAsD2MeasuresIt: ["#pic > svg: 16px"],
   onlyFieldOfItsDialog: ["#palette-input: 16px"],
   pills: [".switch: 999px", ".badge: 999px", ".count: 999px", ".kind: 999px"],
@@ -38,7 +34,9 @@ const DECIDED_EXCEPTIONS = Object.values({
 }).flat();
 
 test("text sizes, corners, and colors of the studio come from the variables, and nothing has a bar at its side", () => {
-  assert.deepEqual([own("studio.css"), ...["d2-pane.mjs", "md-pane.mjs", "vim-adapter.mjs"].map(styleOfPane)].flatMap(valuesOutsideScalesAndSideBars).sort(), DECIDED_EXCEPTIONS.toSorted());
+  const found = [own("studio.css"), ...["d2-pane.mjs", "md-pane.mjs", "vim-adapter.mjs"].map(styleOfPane)].flatMap(valuesOutsideScalesAndSideBars).sort(), undecided = found.filter((it) => !DECIDED_EXCEPTIONS.includes(it));
+  assert.deepEqual(undecided, [], `a new value belongs in a variable at the top of studio.css: ${undecided.join("; ")}`);
+  assert.deepEqual(found, DECIDED_EXCEPTIONS.toSorted());
 });
 
 test("a bar at one side is found, a line between two panels is not", () => {

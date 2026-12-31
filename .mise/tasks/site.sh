@@ -5,4 +5,4 @@ set -euo pipefail
 
 # _site/ is generated and gitignored; a fresh build leaves no stale page.
 rm -rf _site
-node site/build.mjs site/index.md skills/d2-workbench _site/index.html
+sh .mise/js.sh site/build.mjs site/index.md skills/d2-workbench _site/index.html

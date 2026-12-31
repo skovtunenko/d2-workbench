@@ -1,4 +1,3 @@
-// Behavior of the D2 engine that an update of the engine must decide again. A failure here is no defect: the message names the step to do.
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {skillUrl} from "./skill-path.mjs";

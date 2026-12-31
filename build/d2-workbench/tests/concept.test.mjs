@@ -1,4 +1,3 @@
-// The concept file as the scripts read it.
 import assert from "node:assert/strict";
 import test from "node:test";
 import {skillUrl} from "./skill-path.mjs";

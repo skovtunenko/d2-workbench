@@ -1,7 +1,3 @@
-// What the page and the scripts share, without a browser: the number of an arrow in the text, the lines that do nothing, the fences of a concept file, and a reader's changes on a newer page.
-// Each case is a defect that a review found on 2026-12-25.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/page-lib.test.mjs
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {skillUrl} from "./skill-path.mjs";
@@ -11,21 +7,25 @@ const {withD2} = await import(skillUrl("scripts/lib/engine.mjs"));
 const {deleteLine, optionsFor, placesOf, renameLine, settingsBlock} = lib, SET = settingsBlock({"layout-engine": "tala", theme: 0, sketch: false});
 
 const TWINS = "a\nb\na -> b: 1\na -> b: 2\na -> b: 3\n", TABLES = "u: {\n  shape: sql-table\n  id: int\n  n: int\n}\nt: {\n  shape: sql-table\n  uid: int\n  \"a.b\": int\n}\nt.uid -> u.id: 1\nt.\"a.b\" -> u.n: 2\n";
+const reversedArrowsAndOtherCaseShareOneCount = [
+  ["a\nb\na -> b: 1\nb <- a: 2\nA -> B: 3\nb -> a: 4\n(a -> b)[0]: null\n"], ["a\nb\na -- b: 1\nb -- a: 2\na <-> b: 3\nb <-> a: 4\n(b -- a)[0]: null\n(a <-> b)[0]: null\n"],
+];
+const arrowsOfTableNeedTheirColumns = [[TABLES], [`${TABLES}(t.uid -> u.id)[0]: null\n`], [`db: {\n${TABLES}}\n`]];
+const boardStartsWithArrowsOfItsBaseAtThatLine = [
+  [`${TWINS}(a -> b)[0]: null\nscenarios: {\n  s: {\n    a -> b: 4\n    (a -> b)[1]: null\n  }\n}\na -> b: 5\n`, "scenarios.s"], [`${TWINS}scenarios: {\n  s: {\n    c\n  }\n}\n(a -> b)[0]: null\n`, "scenarios.s"],
+  [`${TWINS}steps: {\n  s: {\n    c\n  }\n  t: {\n    (a -> b)[0]: null\n  }\n  u: {\n    d\n  }\n}\nsteps.s.(a -> b)[1]: null\n`, "steps.u"],
+];
 const ARROWS = [
   [TWINS], [`${TWINS}(a -> b)[0]: null\n`], [`${TWINS}(a -> b)[1]: null\n`], [`${TWINS}(a -> b)[0]: null\na -> b: 4\n`], [`${TWINS}(a -> b)[2]: null\na -> b: 4\n`],
   [`${TWINS}(a -> b)[0]: null\n(a -> b)[1]: null\n`], [`${TWINS}(a -> b)[*]: null\na -> b: 4\n`], [`${TWINS}(* -> *)[*]: null\na -> b: 4\n`], [`${TWINS}*: null\na\nb\na -> b: 4\n`],
   [`${TWINS}(a -> b)[0]: suspend\n`], [`${TWINS}(a -> b)[*]: suspend\n(a -> b)[1]: unsuspend\n(a -> b)[2]: unsuspend\n`],
   ["a\nb\n(a -> b)[0]: null\na -> b: 1\na -> b: 2\n"], [`${TWINS}a: null\na\na -> b: 4\na -> b: 5\n`],
-  // "b <- a" counts with "a -> b", and D2 does not see the case of an id
-  ["a\nb\na -> b: 1\nb <- a: 2\nA -> B: 3\nb -> a: 4\n(a -> b)[0]: null\n"], ["a\nb\na -- b: 1\nb -- a: 2\na <-> b: 3\nb <-> a: 4\n(b -- a)[0]: null\n(a <-> b)[0]: null\n"],
+  ...reversedArrowsAndOtherCaseShareOneCount,
   ["a\nb\na -> b -> a -> b: 1\n(a -> b)[0]: null\n"],
   ["x: {\n  a; b\n  a -> b: 1\n  a -> b: 2\n  (a -> b)[0]: null\n}\nx.a -> x.b: 3\n(x.a -> x.b)[2]: null\nx.a -> x.b: 4\nx: {\n  _.x.a -> b: 5\n}\n"],
-  // the picture does not name the columns of a table, and a line without them finds no arrow
-  [TABLES], [`${TABLES}(t.uid -> u.id)[0]: null\n`], [`db: {\n${TABLES}}\n`],
+  ...arrowsOfTableNeedTheirColumns,
   ["layout: sequence\na\nb\ng: {\n  shape: edge-group\n  a -> b: 1\n  a -> b: 2\n}\na -> b: 3\na.t -> b: 4\na.t -> b: 5\ng.(a -> b)[0]: null\n(a.t -> b)[0]: null\n"],
-  // a scenario or a step has the arrows that its base has at that line
-  [`${TWINS}(a -> b)[0]: null\nscenarios: {\n  s: {\n    a -> b: 4\n    (a -> b)[1]: null\n  }\n}\na -> b: 5\n`, "scenarios.s"], [`${TWINS}scenarios: {\n  s: {\n    c\n  }\n}\n(a -> b)[0]: null\n`, "scenarios.s"],
-  [`${TWINS}steps: {\n  s: {\n    c\n  }\n  t: {\n    (a -> b)[0]: null\n  }\n  u: {\n    d\n  }\n}\nsteps.s.(a -> b)[1]: null\n`, "steps.u"], [`${TWINS}(a -> b)[0]: null\nlayers: {\n  l: {\n${TWINS}(a -> b)[1]: null\n  }\n}\n`, "layers.l"],
+  ...boardStartsWithArrowsOfItsBaseAtThatLine, [`${TWINS}(a -> b)[0]: null\nlayers: {\n  l: {\n${TWINS}(a -> b)[1]: null\n  }\n}\n`, "layers.l"],
 ];
 test("the name that the page has for an arrow is the arrow that D2 finds, also after one of its twins is gone", () => withD2(async (d2) => {
   for (const [text, board = ""] of ARROWS) {

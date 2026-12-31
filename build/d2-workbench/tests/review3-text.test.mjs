@@ -1,6 +1,3 @@
-// Sentences of SKILL.md and of the references that a review found false: each one is asked of the engine or of the command here.
-// Run from the repository root:
-//   node --test build/**/d2-workbench/tests/review3-text.test.mjs
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {mkdtempSync, readFileSync, writeFileSync} from "node:fs";

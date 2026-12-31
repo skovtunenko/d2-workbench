@@ -176,7 +176,6 @@ test("each drawing action is one line that changes only its own block or arrow",
 
 test("a new block is written with the id that D2 itself gives it", () => withD2(async (d2) => {
   const draw = async (label) => (await d2.compile(`${addLine("", label)}\n`, {layout: "tala"})).diagram.shapes;
-  // the menus name a block by D2's id: a first line in another notation would stay beside the later one
   for (const label of ["sadf", "New block", "Привет мир", "a-b", "a - b", "12 monkeys", "a_b", "a.b", "x:y", "k8s (prod)", "A->B", "a;b", "a{b", "It's", "50%", "a/b", "a,b", "a+b", "a=b", "why?", "$x", "стоп!"]) {
     assert.deepEqual((await draw(label)).map((it) => [it.id, it.label]), [[keyOf(label), label]], label);
   }
@@ -199,6 +198,9 @@ test("an engine error names its line", () => withD2(async (d2) => {
 
 test("a block that only an arrow or a style creates gives one error with its line", () => withD2(async (d2) => {
   const errorsOf = async (source) => (await checkDiagrams(d2, {diagrams: [{key: "", source: `${source}\n${SET}`, line: 2}]}, {file: "x.md"})).errors.map((it) => /^x\.md:(\d+): block "(.*)" is not declared/.exec(it)?.slice(1).join(" ") ?? it);
+  const checkpointIsInGraphMoreOftenThanInPicture = "layout: sequence\na: A\nb: B\na -> b: x\nmid: {shape: sequence-diagram-checkpoint}\nb -> cc: y";
+  const lifelineStartIsOnlyInGraph = "layout: sequence\na: A\nb: B\na -> b.create: x\nb -> a.delete: y\nmid: M {shape: sequence-diagram-checkpoint}\nb -> cc: z";
+  const noteOverTwoActorsIsTwiceInGraph = "layout: sequence\na: A\nb: B\na -> b: x\na.memo: Hi {shape: page}\nb.memo: {shape: page}\nb -> cc: y";
   for (const [source, expected] of [
     ["api\ndb\nordres -> db", ["4 ordres"]],
     ["db\ncore: {\n  api -> db\n  api\n}", ["4 core.db"]],
@@ -212,9 +214,9 @@ test("a block that only an arrow or a style creates gives one error with its lin
     ["layout: grid\nlayout.map: |\n  a b\n|\na -> b", []],
     ["a\ncore.db: DB\na -> core.db\nb.shape: circle", ["3 core", "5 b"]],
     ["a -> x\na\nsteps: {\n  s: {\n    a -> bb\n  }\n}", ["2 x", "6 bb"]],
-    // the graph of a sequence holds more than its picture: a checkpoint, a note over two actors, the start and the end of a lifeline
-    ["layout: sequence\na: A\nb: B\na -> b: x\nmid: {shape: sequence-diagram-checkpoint}\nb -> cc: y", ["7 cc"]],
-    ["layout: sequence\na: A\nb: B\na -> b.create: x\nb -> a.delete: y\nmid: M {shape: sequence-diagram-checkpoint}\nb -> cc: z", ["8 cc"]],
+    [checkpointIsInGraphMoreOftenThanInPicture, ["7 cc"]],
+    [lifelineStartIsOnlyInGraph, ["8 cc"]],
+    [noteOverTwoActorsIsTwiceInGraph, ["8 cc"]],
     ["[a; b]: {shape: circle}\nc\n[a; b] -> c", []],
     ["c\n[a; b] -> c", ["3 a", "3 b"]],
     ["a; orders\na -> [orders; ordres]", ["3 ordres"]],
@@ -313,8 +315,8 @@ test("build, unpack, and their refusals", () => {
   const everyCommentApplied = "[]", noChangeOfReader = () => {};
   writeFileSync(notes, everyCommentApplied);
   assert.equal(buildOver(noChangeOfReader).status, 0);
-  // with no comments file at all, the page may hold the only copy of its comments
-  rmSync(notes);
+  const leaveOnlyCopyOfCommentsInPage = () => rmSync(notes);
+  leaveOnlyCopyOfCommentsInPage();
   assert.match(buildOver(noChangeOfReader).out, /holds comments or edits .* then delete it or name another file with -o/);
   writeFileSync(notes, "[]");
 

@@ -1,30 +1,27 @@
-// The Vim mode on a plain text field and on the text field of OverType, in headless Chrome with real keys (the DevTools protocol over a pipe).
-// Run from the repository root, outside a sandbox that stops Chrome:
-//   node --test build/**/d2-workbench/tests/vim.test.mjs
 import assert from "node:assert/strict";
 import {mkdtempSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {after, before, test} from "node:test";
 import {pathToFileURL} from "node:url";
-import {open, own, skip} from "./chrome-page.mjs";
+import {open, skip} from "./chrome-page.mjs";
+import {own} from "./skill-path.mjs";
 
 const PARTS = {vim: "vendor/codemirror-vim-core/vim.js", adapter: "vim-adapter.mjs", overtype: "vendor/overtype/overtype.min.js", pane: "md-pane.mjs"};
-// the page loads each module as the studio does: a text in the page, then import() of a blob
 const PAGE = `<!DOCTYPE html><meta charset="utf-8"><style>:root { --bg: #fff; --ink: #0a0f25; --soft: #676c7e; --line: #cfd2dd; --accent: #0d32b2; --mono: Menlo, monospace; }
 * { box-sizing: border-box; } body { margin: 20px; display: grid; grid-template-columns: 460px 460px; gap: 20px; } #a { width: 460px; height: 200px; padding: 12px 16px; font: 13px/20px var(--mono); } #box { height: 200px; border: 1px solid var(--line); }</style>
 <textarea id="a"></textarea><div id="box"></div>
 ${Object.entries(PARTS).map(([id, file]) => `<script type="text/plain" id="${id}">${own(file)}</script>`).join("\n")}
 <script type="module">
-const load = (id) => import(URL.createObjectURL(new Blob([document.getElementById(id).textContent], {type: "text/javascript"})));
-const [{initVim}, {vimAdapter}, , {mdPane}] = await Promise.all(["vim", "adapter", "overtype", "pane"].map(load));
-const T = globalThis.T = {log: [], modes: [], host: [], attach: vimAdapter(initVim), a: document.getElementById("a"), errors: []};
+const importTextInPageAsStudioDoes = (id) => import(URL.createObjectURL(new Blob([document.getElementById(id).textContent], {type: "text/javascript"})));
+const [{initVim}, {vimAdapter}, , {mdPane}] = await Promise.all(["vim", "adapter", "overtype", "pane"].map(importTextInPageAsStudioDoes));
+const T = globalThis.T = {log: [], modes: [], keysThatReachHost: [], attach: vimAdapter(initVim), a: document.getElementById("a"), errors: []};
 addEventListener("error", (event) => T.errors.push(event.message));
 T.pane = mdPane(document.getElementById("box"), "", {OverType: globalThis.OverType});
 T.b = T.pane.textarea;
 const commands = Object.fromEntries(["w", "q", "wq"].map((name) => [name, (force) => T.log.push(name + (force ? "!" : ""))]));
 T.on = (more = {}) => { T.va?.detach(); T.vb?.detach(); T.va = T.attach(T.a, {language: "d2", onMode: (name) => T.modes.push(name), commands, ...more}); T.vb = T.attach(T.b, {language: "markdown", commands}); };
-document.addEventListener("keydown", (event) => T.host.push(event.key)); // what reaches the host
+document.addEventListener("keydown", (event) => T.keysThatReachHost.push(event.key));
 T.root = (area) => area.nextElementSibling.shadowRoot;
 T.on();
 T.ready = true;
@@ -40,7 +37,7 @@ before(async () => {
 });
 after(async () => { await page?.close(); if (folder) rmSync(folder, {recursive: true, force: true, maxRetries: 5}); });
 
-const start = (area, text, at = 0) => page.run(`T.log.length = T.host.length = T.modes.length = 0; T.${area}.focus(); T.${area}.value = ${JSON.stringify(text)}; T.${area}.dispatchEvent(new Event("input", {bubbles: true})); T.${area}.setSelectionRange(${at}, ${at}); new Promise((done) => setTimeout(done, 20))`);
+const start = (area, text, at = 0) => page.run(`T.log.length = T.keysThatReachHost.length = T.modes.length = 0; T.${area}.focus(); T.${area}.value = ${JSON.stringify(text)}; T.${area}.dispatchEvent(new Event("input", {bubbles: true})); T.${area}.setSelectionRange(${at}, ${at}); passes(20)`);
 const TEXT = "alpha beta gamma\n  two (b c) end\n\nlast line";
 async function cases(t, area, list) {
   for (const [name, text, keys, want, cursor, at = 0] of list) await t.test(`${area === "a" ? "plain" : "OverType"}: ${name}`, async () => {
@@ -99,9 +96,9 @@ test(": commands reach the host, and Esc and the : line stay inside", {skip}, as
   await start("a", "one");
   await page.keys(":w<CR>:q<CR>:q!<CR>:wq<CR>:write<CR>");
   assert.deepEqual(await page.run("T.log"), ["w", "q", "q!", "wq", "w"]);
-  assert.deepEqual(await page.run("T.host"), [], "no key of the : line and no : reaches the host");
+  assert.deepEqual(await page.run("T.keysThatReachHost"), [], "no key of the : line and no : reaches the host");
   await page.keys("i<Esc><Esc>/x<Esc>v<Esc>dd");
-  assert.deepEqual(await page.run("[T.host, T.a.value, document.activeElement === T.a]"), [[], "", true]);
+  assert.deepEqual(await page.run("[T.keysThatReachHost, T.a.value, document.activeElement === T.a]"), [[], "", true]);
   await page.keys(":nothing<CR>");
   assert.match(await page.run("T.root(T.a).getElementById('line').textContent"), /Not an editor command/);
   assert.deepEqual(await page.run("T.errors"), []);
@@ -110,7 +107,7 @@ test(": commands reach the host, and Esc and the : line stay inside", {skip}, as
 test("the keys of Insert mode, ⌘, unknown keys and a key that the host took first are the host's; Normal mode types nothing", {skip}, async () => {
   await start("b", "- a");
   await page.keys("A<CR><Tab>");
-  assert.deepEqual(await page.run("[T.host, T.b.value]"), [["Enter", "Tab"], "- a\n"], "Enter types a line break, and OverType adds no list mark");
+  assert.deepEqual(await page.run("[T.keysThatReachHost, T.b.value]"), [["Enter", "Tab"], "- a\n"], "Enter types a line break, and OverType adds no list mark");
   await page.run("T.b.focus()");
   await page.keys("<Esc>");
   await start("a", "abc");
@@ -135,7 +132,7 @@ test("a change of the host or of the mouse is one that u and Visual mode know", 
   await page.keys("x");
   await page.keys("uu");
   assert.equal(await page.run("T.a.value"), "one two");
-  await page.run("T.a.setSelectionRange(4, 7); new Promise((done) => setTimeout(done, 20))");
+  await page.run("T.a.setSelectionRange(4, 7); passes(20)");
   assert.equal(await page.run("T.va.mode()"), "VISUAL");
   await page.keys("d");
   assert.equal(await page.run("T.a.value"), "one ");
@@ -195,12 +192,11 @@ test("Vim goes off while its : line is open: the text gets the focus", {skip}, a
 });
 
 test("a selection that the host made while the focus was away is a cursor when it comes back, and a selection of Vim itself stays", {skip}, async () => {
-  // as the studio does when a block is clicked: the selection, then the focus goes at once
-  const away = "T.a.focus(); T.a.setSelectionRange(8, 13); T.a.blur(); new Promise((done) => setTimeout(done, 30))", back = "T.a.focus(); new Promise((done) => setTimeout(done, 30))";
+  const studioSelectsClickedBlockThenTakesFocus = "T.a.focus(); T.a.setSelectionRange(8, 13); T.a.blur(); passes(30)", back = "T.a.focus(); passes(30)";
   for (const [before, keys, want] of [["", "x", "one two\nhree four"], ["i", "z<Esc>", "one two\nzthree four"], ["v", "x", "one two\nhree four"]]) {
     await start("a", "one two\nthree four");
     await page.keys(before);
-    await page.run(away);
+    await page.run(studioSelectsClickedBlockThenTakesFocus);
     await page.run(back);
     assert.equal(await page.run("T.va.mode()"), before === "i" ? "INSERT" : "NORMAL");
     await page.keys(keys);
@@ -208,7 +204,7 @@ test("a selection that the host made while the focus was away is a cursor when i
   }
   await start("a", "one two");
   await page.keys("ve");
-  await page.run("T.a.blur(); new Promise((done) => setTimeout(done, 30))");
+  await page.run("T.a.blur(); passes(30)");
   await page.run(back);
   await page.keys("d");
   assert.equal(await page.run("T.a.value"), " two");
@@ -227,8 +223,8 @@ test("one command is one change of the text field, however many places it change
   const text = Array.from({length: 1000}, (_, n) => `a${n}: label`).join("\n");
   await page.run("T.count = 0; T.a.addEventListener('input', () => T.count++)");
   for (const [keys, want] of [[":%s/label/😀/<CR>", text.replaceAll("label", "😀")], [":%s/a/b/<CR>", text.replace(/^a/gm, "b")], [":g/5/d<CR>", text.split("\n").filter((line) => !line.includes("5")).join("\n")], ["VGgc", text.replace(/^/gm, "# ")], ["VG>", text.replace(/^/gm, "  ")]]) {
-    // Chrome's native undoable edit dominates this timing. Actions reached 1.69 s for 1,000 lines.
-    await assertMedianDespiteOneRunnerPause(keys, process.env.GITHUB_ACTIONS === "true" ? 2250 : 1500, async () => {
+    const limitAbove1690MsOfActionsFor1000Lines = 2250, limitOfUndoableEditInChrome = process.env.GITHUB_ACTIONS === "true" ? limitAbove1690MsOfActionsFor1000Lines : 1500;
+    await assertMedianDespiteOneRunnerPause(keys, limitOfUndoableEditInChrome, async () => {
       await start("a", text);
       await page.run("T.count = 0");
       const from = performance.now();
@@ -278,7 +274,7 @@ test("a text that the host adds during Insert mode is not what . repeats", {skip
   for (const keys of ["b<Esc>", "<Esc>"]) {
     await start("a", "one\ntwo");
     await page.keys("Aa");
-    await page.run("T.a.setRangeText('\\nnew block', T.a.value.length, T.a.value.length); new Promise((done) => setTimeout(done, 20))");
+    await page.run("T.a.setRangeText('\\nnew block', T.a.value.length, T.a.value.length); passes(20)");
     await page.keys(keys);
     const typed = keys === "<Esc>" ? "a" : "ab";
     assert.equal(await page.run("T.a.value"), `one${typed}\ntwo\nnew block`);
@@ -293,21 +289,21 @@ test("a line break that the host types with its indentation before a line break 
   await page.keys("<Esc><Esc>");
   await start("a", "a: {\n}\nb: {\n}\n");
   await page.keys("A");
-  // as the D2 text does on Enter after `{`: the typed text starts as the text after it does
-  await page.run("document.execCommand('insertText', false, '\\n  ')");
+  const d2TextTypesOnEnterAfterBrace = "document.execCommand('insertText', false, '\\n  ')";
+  await page.run(d2TextTypesOnEnterAfterBrace);
   await page.keys("x<Esc>jj.");
   assert.equal(await page.run("T.a.value"), "a: {\n  x\n}\nb: {\n  x\n}\n");
 });
 
 test("median key time at 2,000 lines", {skip}, async () => {
-  // A failed :%s test can leave 501 search highlights to redraw on every key.
-  await page.run("T.on()");
+  const dropHighlightsOfFailedSubstitution = () => page.run("T.on()");
+  await dropHighlightsOfFailedSubstitution();
   const text = "a -> b: some label here\n".repeat(2000);
   for (const key of ["k", "x", "u", "w"]) {
     await assertMedianDespiteOneRunnerPause(key, 60, async () => {
       await start("a", text);
       await page.keys("Gj10k");
-      assert.equal(await page.run("T.root(T.a).querySelectorAll('.match').length"), 0);
+      assert.equal(await page.run("T.root(T.a).querySelectorAll('.match').length"), 0, "a failed :%s can leave 501 highlights, and each key redraws them");
       if (key === "u") await page.keys("xxxxxxxxxx");
       return page.run(`(() => {
         const from = performance.now();
