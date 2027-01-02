@@ -258,10 +258,11 @@ test("the build refuses a diagram without its settings, settings in the front ma
 });
 
 test("the build draws a diagram that names elk, dagre, theme-id, or dark-theme-id, and warns at its line", () => {
-  const TREE = "a -> b; a -> c; b -> d; c -> d; d -> a\n", tala = 'write layout-engine: tala (diagram "One")';
+  const TREE = "a -> b; a -> c; b -> d; c -> d; d -> a\n";
+  const leaving = (engine) => `14: D2 1.0 will remove the "${engine}" engine. Set "layout-engine: tala" and review the rendering. (diagram "One")`;
   for (const [was, now, warnings] of [
-    ["layout-engine: tala", "layout-engine: elk", [`14: TALA draws this diagram, not "elk": ${tala}`]],
-    ["layout-engine: tala", "layout-engine: dagre", [`14: TALA draws this diagram, not "dagre": ${tala}`]],
+    ["layout-engine: tala", "layout-engine: elk", [leaving("elk")]],
+    ["layout-engine: tala", "layout-engine: dagre", [leaving("dagre")]],
     ["theme: 0", "theme-id: 200", ['15: config key "theme-id" is deprecated and will be removed in D2 1.0. Use "theme" instead. (diagram "One")']],
     ["theme: 0", "theme: 0\n    dark-theme-id: 200", ['16: config key "dark-theme-id" is deprecated and will be removed in D2 1.0. Use "dark-theme" instead. (diagram "One")']],
     ["theme: 0", "theme: 200\n    theme-id: 5", ['16: config key "theme-id" is deprecated and will be removed in D2 1.0. Use "theme" instead. (diagram "One")']],

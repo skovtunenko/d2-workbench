@@ -1,4 +1,4 @@
-# D2 guide (D2 v0.12.1)
+# D2 guide (D2 v0.12.2)
 
 The syntax of the D2 version inside the page. What you remember from another version may no longer compile. How to choose a layout is in [d2-layout.md](d2-layout.md), and which construct fits a thought is in [forms.md](forms.md).
 

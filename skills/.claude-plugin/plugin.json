@@ -1,6 +1,6 @@
 {
   "name": "d2-workbench",
-  "version": "2026.1231.1",
+  "version": "2027.102.1",
   "description": "Explains any material, topic, or idea with D2 diagrams on one offline HTML page that people edit and comment on; also converts Mermaid, PlantUML, and draw.io to D2, and checks and exports D2.",
   "author": {
     "name": "skovtunenko",
