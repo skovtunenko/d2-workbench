@@ -246,12 +246,12 @@ The text stays, and only these parts change:
 
 | Old | Now | The engine says |
 | --- | --- | --- |
-| `layout-engine: elk`, `layout-engine: dagre` | `layout-engine: tala` | nothing; `build` draws the diagram with TALA and gives a warning |
+| `layout-engine: elk`, `layout-engine: dagre` | `layout-engine: tala` | a warning; `build` draws the diagram with TALA |
 | `theme-id`, `dark-theme-id` | `theme`, `dark-theme` | a warning |
 | `shape: sequence_diagram`, `shape: sequence-diagram` | `layout: sequence`, and `shape: edge-group` in each group of messages | a warning |
 | a group of messages without `shape: edge-group`, in a `layout: sequence` | the same line inside the group | nothing: the group turns into one more actor |
 | `shape: hierarchy` | `layout: hierarchical` | a warning |
-| `grid-columns: 3`, `grid-gap: 8` | `layout: grid {columns: 3; gap: 8}`, or a [grid map](d2-layout.md#the-grid-map) when the blocks change places | nothing |
+| `grid-columns: 3`, `grid-gap: 8` | `layout: grid {columns: 3; gap: 8}`, or a [grid map](d2-layout.md#the-grid-map) when the blocks change places | a warning |
 | `sql_table`, `primary_key`, `foreign_key` | `sql-table`, `primary-key`, `foreign-key` | a warning |
 | `(a -> b).style.stroke: red` | `(a -> b)[0].style.stroke: red` | an error |
 

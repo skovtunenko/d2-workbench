@@ -127,12 +127,6 @@ export function unsetIn(text) {
   return [{from: at, to: at, severity: "warning", message: `write ${missing.map((key) => (key === "theme" ? "a theme" : "layout-engine: tala")).join(" and ")} in vars.d2-config at the top of the diagram`,
     add: home ? missing.map((key) => `${key}: ${USUAL[key]}`).join("\n") : blockOf({...USUAL, ...settingsAsWritten(text), "layout-engine": "tala"}).trimEnd()}];
 }
-function replacedEngineIn(text) {
-  const {it} = configIn(text).found.findLast(({key}) => key === "layout-engine") ?? {}, name = it && bare(valueIn(text, it));
-  if (!REPLACED_ENGINES.includes(name)) return [];
-  const [from, to] = [it.from, it.to].map((at) => { const lines = text.slice(0, at).split("\n"); return [lines.length - 1, lines.at(-1).length]; });
-  return [{from, to, severity: "warning", message: `TALA draws this diagram, not "${name}": write layout-engine: tala`}];
-}
 function presentNameWinsOverOldOne(source, own) {
   const names = configIn(source).found.map(({key}) => key), twice = RENAMED_KEYS.filter((pair) => pair.slice(0, 2).every((name) => names.includes(name)));
   return Object.fromEntries(twice.map(([, key, option]) => [option, Number(themeIdOf(own[key]))]).filter(([, id]) => !Number.isNaN(id)));
@@ -343,7 +337,7 @@ function misspelledIn(compiled) {
 export async function findingsIn(d2, source, compiled, noIcon = () => REMOTE) {
   const {diagnostics} = await d2.validate(source, {warn: ["unmatched-glob", "overwritten-style"]});
   const own = diagnostics.filter((it) => it.severity === "warning").map(({line = 1, column = 1, end_line = line, end_column = column, message}) => ({from: [line - 1, column - 1], to: [end_line - 1, end_column - 1], severity: "warning", message}));
-  return {errors: once([...swallowedIn(source), ...undeclaredIn(compiled), ...await idleIn(d2, source, compiled), ...await unclassedIn(d2, source, compiled), ...remoteIn(compiled, noIcon)]), warnings: [...replacedEngineIn(source), ...ungroupedIn(compiled), ...stepsIn(compiled), ...relabeledIn(compiled), ...misspelledIn(compiled), ...own]};
+  return {errors: once([...swallowedIn(source), ...undeclaredIn(compiled), ...await idleIn(d2, source, compiled), ...await unclassedIn(d2, source, compiled), ...remoteIn(compiled, noIcon)]), warnings: [...ungroupedIn(compiled), ...stepsIn(compiled), ...relabeledIn(compiled), ...misspelledIn(compiled), ...own]};
 }
 
 export function paletteOf(colors) {

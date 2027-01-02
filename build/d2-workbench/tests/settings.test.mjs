@@ -77,7 +77,7 @@ test("each diagram has its own settings", {timeout: 180_000, skip}, (t) => withT
   ["an old engine and an old key are drawn with a warning at their lines, and a new theme leaves one key", async (run) => {
     const old = "vars: {\n  d2-config: {\n    layout-engine: elk\n    theme-id: 200\n  }\n}\na -> b\n";
     await run(`d2Studio.doc.diagrams[0].editor.replace(${JSON.stringify(old)}); H.until(() => d2Studio.doc.diagrams[0].good === ${JSON.stringify(old)})`);
-    assert.deepEqual(await run("d2Studio.doc.diagrams[0].problems.filter((it) => /TALA|theme-id/.test(it.message)).map((it) => [it.from, it.severity])"), [[[2, 4], "warning"], [[3, 4], "warning"]]);
+    assert.deepEqual(await run("d2Studio.doc.diagrams[0].problems.filter((it) => /layout-engine|theme-id/.test(it.message)).map((it) => [it.from, it.severity])"), [[[2, 19], "warning"], [[3, 4], "warning"]]);
     assert.match(await run("d2Studio.doc.diagrams[0].svg"), /#1E1E2E/i);
     await run("d2Studio.setView({theme: 3})");
     assert.equal(await run("H.texts()[0]"), old.replace("theme-id: 200", "theme: 3"));
